@@ -1,15 +1,21 @@
 # Terun
 
-Portale per registrare e approvare trasferte, presenze, straordinari, ferie,
-permessi e reperibilità, con approvazioni lungo una gerarchia aziendale ad albero
-e accesso tramite account Microsoft aziendale.
+Mobile-first, offline-first portal to record and approve business trips and expense reports,
+attendance, overtime, leave, permits and on-call duty, with approvals along a configurable
+tree hierarchy, multi-language UI and configurable email templates.
 
-Stato: **fase di definizione**, nessun codice applicativo ancora.
+Status: **specification phase**, no application code yet.
 
-| Documento | Contenuto |
-|-----------|-----------|
-| [docs/architecture.md](docs/architecture.md) | Stack, pattern, struttura dei moduli |
-| [docs/process.md](docs/process.md) | Sviluppo human over the loop: gate, controlli, Definition of Done |
-| [docs/adr/](docs/adr/README.md) | Decisioni architetturali |
-| [docs/specs/](docs/specs/) | Specifiche funzionali (prima: trasferte) |
-| [CLAUDE.md](CLAUDE.md) | Regole per gli agenti AI |
+| Where | What |
+|-------|------|
+| [docs/architecture.md](docs/architecture.md) | Living architecture: hexagonal layout, ports, rules, stack |
+| [docs/process.md](docs/process.md) | Human-over-the-loop development, pipelines, Definition of Done |
+| [openspec/changes/](openspec/changes/) | Proposed changes: proposal, BDD specs, design decisions, tasks |
+| [openspec/specs/](openspec/specs/) | Accepted behaviour (filled as changes are archived) |
+| [governance/](governance/) | Protected rules and agent guard |
+| [CLAUDE.md](CLAUDE.md) | Rules for AI agents |
+
+```bash
+pnpm install
+pnpm check   # validates specs and governance tooling
+```

@@ -1,0 +1,46 @@
+schema: spec-driven
+
+context: |
+  Terun: mobile-first, offline-first portal for business trips, expense reports, attendance,
+  overtime, leave, permits and on-call, with approvals along a configurable tree hierarchy.
+  Living architecture: docs/architecture.md. Development process: docs/process.md.
+  Agent rules: CLAUDE.md. Protected rules: governance/.
+
+  Constraints every artifact must respect:
+  - Write every artifact in English. User-facing text is referenced by message key, never hard-coded.
+  - The repository is PUBLIC: use fictional data only (people "E1", "M1", "A1"; cities, amounts and
+    companies invented). Never real names, emails, addresses, rates, customers or suppliers.
+  - Every capability must work on a phone and offline unless a requirement explicitly says otherwise,
+    and must state what happens when the action is performed offline.
+  - Hexagonal architecture: specs never name libraries; technology choices go in design.md.
+  - Design decisions (with alternatives considered) live in the change's design.md.
+    There are no standalone ADRs; the archive of changes is the decision log.
+
+rules:
+  proposal:
+    - State what is out of scope.
+    - List dependencies on other changes or capabilities.
+  specs:
+    - Scenarios are executable acceptance tests (ATDD). Use GIVEN / AND / WHEN / THEN / AND steps, one fact per step.
+    - Scenario titles start with a stable ID "<PREFIX>-<NNN>" unique within the capability (e.g. "ER-012"); IDs are never reused.
+    - "Every scenario ends with a TAGS step listing its test levels: @domain (pure domain), @app (use cases with in-memory adapters, the default), @api, @ui (end-to-end on mobile and desktop viewports), @offline (also run with the network disabled), @i18n (run in every shipped locale)."
+    - Use concrete fictional example values, not placeholders; use Scenario Outline style tables only when they add cases, not noise.
+    - "Cover the unhappy paths: validation errors, permission denials, conflicts, offline behaviour."
+  design:
+    - Record each decision as "Decision / Rationale / Alternatives considered / Consequences".
+    - Name the ports and adapters involved and confirm the architecture rules still hold.
+    - List open questions that block implementation.
+  tasks:
+    - Start with "write failing acceptance tests for every scenario" before implementation tasks.
+    - Keep each task small enough for one reviewable PR (< 400 changed lines excluding generated code).
+    - End with "all scenarios green in CI" and "archive the change".
+
+operations:
+  apply:
+    guidance:
+      - Follow ATDD - generate the acceptance tests from the scenarios first and see them fail.
+      - Run `pnpm check` before every commit and report the real result.
+      - Stop and ask when a business rule is not stated in the specs; never invent one.
+  archive:
+    guidance:
+      - Archive only when every scenario of the change passes in the main pipeline.

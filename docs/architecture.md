@@ -1,140 +1,208 @@
-# Terun — Architettura
+# Terun — Architecture
 
-> Stato: **PROPOSTA** — da approvare prima di scrivere codice applicativo.
-> Ogni scelta qui sotto ha un ADR in `docs/adr/` con alternative e conseguenze.
+> Status: **PROPOSED**. This is the single living architecture document.
+> Decisions and the alternatives considered live in the `design.md` of each OpenSpec change
+> (`openspec/changes/`, then `openspec/changes/archive/`): F = `establish-engineering-foundation`,
+> P = `add-platform-core`, T = `add-travel-expense-report`. Behaviour lives in `openspec/specs/`.
+> Already agreed in discussion: Zitadel as identity provider, hexagonal architecture
+> enforced by build-time architecture tests, rules that agents must run but cannot change,
+> English for all repository content, multi-language UI, mobile-first and offline-first.
 
-## 1. Obiettivo
+## 1. Goal
 
-Portale (web, poi mobile) per registrare e approvare:
+A portal (installable on phones first, desktop too) to record and approve:
 
-| Dominio            | Esempio                                                     | Approvazione |
-|--------------------|-------------------------------------------------------------|--------------|
-| Trasferte          | Milano → Torino, cliente X, 2 giorni, km + spese            | Sì           |
-| Presenze           | 09:00–18:00, sede/remoto/cliente                            | Nel resoconto mensile |
-| Straordinari       | 2h il 12/03                                                 | Sì           |
-| Ferie              | 10–14 agosto, mezze giornate                                | Sì           |
-| Permessi           | 2h il 05/03                                                 | Sì           |
-| Reperibilità       | 8h passive di cui 1h di intervento attivo                   | Sì           |
-| Resoconto mensile  | Riepilogo inviato al responsabile a fine mese               | Sì           |
+| Domain | Example | Approval |
+|--------|---------|----------|
+| Business trips & expense report | Trips of the month with expenses and receipts → signed monthly expense report (PDF) | Yes (monthly) |
+| Attendance | 09:00–18:00, office / remote / client site | In the monthly report |
+| Overtime | 2h on 12 March | Yes |
+| Leave | 10–14 August, half days | Yes |
+| Permits | 2h on 5 March | Yes |
+| On-call | 8h passive availability, of which 1h active intervention | Yes |
 
-Gli approvatori sono definiti da una **gerarchia configurabile ad albero**
-(ogni utente ha al più un responsabile diretto).
+Approvers come from a **configurable tree hierarchy**.
+**First increment:** travel expense report (`openspec/changes/add-travel-expense-report`).
 
-**Primo incremento:** trasferte, dall'inserimento all'approvazione fino
-all'invio di una mail nel formato configurato (spec `docs/specs/001-trasferte.md`).
+## 2. Proposed stack
 
-## 2. Stack proposto
+| Concern | Choice | Decision |
+|---------|--------|----------|
+| Language | TypeScript `strict` (alternatives in F/D1) | F/D1 |
+| Repository | pnpm workspaces monorepo | F/D1 |
+| Architecture | Modular monolith, **hexagonal** (ports & adapters), architecture tests in the build | F/D2–D3 |
+| Backend | Node 22 LTS; Fastify only as an HTTP adapter | F/D2–D3 |
+| Database | PostgreSQL 16 everywhere; Prisma with versioned migrations, only as an adapter | F/D4 |
+| Client | **Mobile-first** React PWA; Capacitor for app stores later | P/P6 |
+| Identity | **Zitadel** (self-hosted, OIDC); users managed by us; corporate SSO pluggable later | P/P1–P2 |
+| Authorization | Ours: roles + scoped permissions + hierarchy + delegations | P/P1–P2 |
+| Email | Provider-independent (SMTP adapter); visual drag & drop template editor (Puck) | T/T6 |
+| Specs / tests | OpenSpec specs; scenarios executed as acceptance tests (ATDD) | F/D5 |
+| Quality / CI | Layered pipelines: MR, merge to main (deep), nightly; mutation testing | F/D6 |
+| Releases | Automatic semver release on every fully green main pipeline | F/D7 |
+| Governance | Protected rules: agents must run them and cannot modify them | F/D8–D9 |
+| Offline | **Offline-first**: local store + command queue + change feed sync | P/P4–P5 |
+| i18n | English source, ICU messages, translations configurable at runtime | P/P7 |
 
-| Livello          | Scelta                                                | ADR  |
-|------------------|-------------------------------------------------------|------|
-| Linguaggio       | TypeScript `strict` ovunque                           | 0001 |
-| Repo             | Monorepo pnpm workspaces                              | 0001 |
-| Contratti        | Zod in `packages/shared` → tipi + validazione + OpenAPI | 0002 |
-| Backend          | Node 22 LTS + Fastify, monolite modulare              | 0002 |
-| Database         | PostgreSQL 16 (anche in locale, via Docker Compose)   | 0003 |
-| ORM / migrazioni | Prisma, **migrazioni versionate** (`migrate`, mai `db push`) | 0003 |
-| Frontend         | React + Vite + TanStack Query + React Router, PWA     | 0004 |
-| Mobile           | Fase 1 PWA installabile; fase 2 Capacitor sullo stesso codice | 0004 |
-| Autenticazione   | **Account aziendale Microsoft** (Entra ID, OIDC + PKCE via MSAL); login fittizio solo in dev | 0005 |
-| Email            | Template configurabili + outbox transazionale + SMTP (Mailpit in dev) | 0006 |
-| Test             | Vitest (unit/integrazione con Postgres reale), Playwright (e2e) | 0007 |
-| Qualità          | ESLint + Prettier, lefthook, GitHub Actions, gitleaks, audit dipendenze | 0007 |
+## 3. Hexagonal architecture
 
-## 3. Pattern architetturali
-
-### 3.1 Monolite modulare
-Un solo deployable, diviso in moduli con confini espliciti. Un modulo
-non importa gli interni di un altro: comunica tramite la sua API pubblica
-(`index.ts`) o tramite eventi di dominio.
+### 3.1 Principle
+Domain and use cases know **no** replaceable library or technology. Every point of
+variability is a **port** (an interface owned by our code) with one or more **adapters**
+(implementations using a library). Wiring happens in exactly one place per app:
+the *composition root*.
 
 ```
-apps/
-  api/
-    src/
-      modules/
-        org/          # utenti, gerarchia ad albero, ruoli
-        approvals/    # motore di approvazione generico (chi può approvare cosa)
-        trips/        # trasferte  ← primo modulo
-        notifications/# template email, outbox, invio
-        attendance/   # (dopo) presenze, straordinari, permessi, ferie, reperibilità
-        reports/      # (dopo) resoconto mensile
-      platform/       # db, auth, logging, config, errori HTTP
-  web/                # React PWA
+          ┌───────────────────────── driving adapters ─────────────────────────┐
+          │ HTTP (Fastify)   sync endpoint   jobs   │  UI (React)   SW / sync     │
+          └──────────────────────┬──────────────────────────────────────────────┘
+                                 ▼ inbound ports (use cases)
+           ┌──────────────────────────────────────────────────┐
+           │ application: use cases, orchestration            │
+           │   ┌──────────────────────────────────────────┐   │
+           │   │ domain (shared by server AND client):    │   │
+           │   │ entities, value objects, state machines, │   │
+           │   │ policies, calculations, events — pure    │   │
+           │   └──────────────────────────────────────────┘   │
+           └──────────────────────┬───────────────────────────┘
+                                  ▼ outbound ports
+          ┌───────────────────────── driven adapters ──────────────────────────┐
+          │ Prisma/Postgres  Zitadel  SMTP  PDF  S3  React Email │ IndexedDB  HTTP │
+          └─────────────────────────────────────────────────────────────────────┘
+```
+
+The domain is **shared between server and client**: offline, the phone computes totals,
+validates input and checks allowed state transitions with exactly the same code the
+server uses. The server remains the authority (P/P4).
+
+### 3.2 Folder layout
+
+```
 packages/
-  shared/             # schemi Zod, enum, regole di calcolo pure
+  domain/<module>/            # pure domain, used by api and web: no libraries, no I/O, no node:*
+  kernel/                     # pure cross-cutting types: Result, Money, LocalDate, DateRange, errors
+  contracts/                  # API and sync contracts (Zod schemas), OpenAPI generation
+  contract-tests/             # test suites every adapter of a port must pass
+apps/api/src/
+  modules/<module>/
+    application/
+      ports/in/               # use case interfaces (what the module offers)
+      ports/out/              # outbound interfaces (what the module needs)
+      usecases/               # use case implementations
+    index.ts                  # public API of the module (inbound ports, DTOs, events)
+  adapters/
+    in/http/fastify/          # routes, input validation, error → HTTP mapping
+    in/sync/                  # command ingestion and change feed
+    out/<capability>/<technology>/   # e.g. out/mail/smtp, out/identity/zitadel, out/persistence/prisma
+    out/<capability>/memory/  # in-memory adapters for tests
+  bootstrap/                  # composition root: the only place importing adapters
+apps/web/src/
+  application/                # client use cases (record expense, submit report, approve, ...)
+  ports/                      # LocalStore, SyncTransport, FileCapture, Translator, ...
+  adapters/                   # IndexedDB (Dexie), HTTP, camera, i18next, Puck editor, ...
+  ui/                         # mobile-first components and screens
+  bootstrap/                  # client composition root
 ```
 
-### 3.2 Struttura interna di un modulo (esagonale "leggera")
+Modules: `org` (users, hierarchy), `authz`, `expenses` (trips, expenses, expense reports),
+`notifications` (templates, outbox), `i18n` (translation catalogs), `sync`;
+later `attendance`, `leave`, `on-call`, `reports`.
+
+### 3.3 Points of variability (outbound ports)
+
+| Port | Responsibility | First adapter | Foreseen alternatives |
+|------|----------------|---------------|-----------------------|
+| `TokenVerifier` | Verify OIDC tokens → `Principal` | Generic OIDC (discovery + JWKS) pointed at Zitadel | Keycloak, Entra ID, any OIDC |
+| `IdentityDirectory` | Create, invite, suspend users; reset MFA | Zitadel management API | Keycloak admin API |
+| Repositories + `UnitOfWork` | Transactional persistence | Prisma + PostgreSQL | in-memory (tests) |
+| `Outbox` | Reliable events and deliveries | Postgres outbox table | message broker |
+| `ChangeFeed` | Per-user change stream for sync | Postgres change log table | logical replication |
+| `MailSender` | Send email | SMTP (Nodemailer); Mailpit in dev | provider HTTP API |
+| `TemplateRenderer` | `TemplateDocument` (our JSON) → localized HTML + text | React Email | MJML |
+| `DocumentRenderer` | Expense report PDF | HTML → PDF with headless Chromium | Gotenberg, pdf-lib |
+| `DocumentSigner` | Sign the expense report | Simple electronic signature: authenticated approval + PDF hash + audit trail | Advanced/qualified e-signature provider |
+| `FileStorage` | Receipts and generated PDFs | S3-compatible (MinIO locally) | filesystem, Azure Blob |
+| `MalwareScanner` | Scan uploaded files | ClamAV | storage provider scanning |
+| `MileageRatePolicy` | Mileage reimbursement per km | Rate configured by admins | official per-vehicle tables |
+| `ExchangeRateProvider` | Currency conversion | Manual entry | ECB rates |
+| `TranslationCatalog` | Bundled + admin-overridden messages | Bundled JSON + Postgres overrides | external TMS |
+| `Clock`, `IdGenerator` | Time, identifiers (UUIDv7) | System | deterministic in tests |
+| Client `LocalStore` | Offline data on device | IndexedDB (Dexie) | SQLite (Capacitor) |
+| Client `SyncTransport` | Push commands, pull changes | HTTPS | — |
+| Client `FileCapture` | Camera / file picker, compression | Browser media APIs | Capacitor Camera |
+| Client `Translator` | Message formatting | i18next + ICU | FormatJS |
+| Client `TemplateEditor` | Visual template editing | Puck | EmailBuilder.js, GrapesJS |
+
+Each port has a **contract test suite** in `packages/contract-tests`: the in-memory adapter
+and the real one must pass the same tests. That is what makes an adapter truly replaceable.
+
+### 3.4 Architecture rules (enforced in the build)
+
+| # | Rule |
+|---|------|
+| R1 | `packages/domain` and `packages/kernel` import only themselves. No npm packages, no `node:*`, no browser globals. |
+| R2 | `application/` imports only domain, kernel, contracts, its own ports, and other modules' `index.ts`. |
+| R3 | Adapters import ports and libraries; never use case internals; never other adapters. |
+| R4 | Only `bootstrap/` imports adapters. |
+| R5 | A module imports another module only through its `index.ts`. |
+| R6 | No circular dependencies at any level. |
+| R7 | Every third-party library is confined to its adapter folder (e.g. `nodemailer` only in `adapters/out/mail/smtp`, `@prisma/*` only in `adapters/out/persistence/prisma`, `fastify` only in `adapters/in/http/fastify`, `dexie` only in the IndexedDB adapter, `@measured/puck` only in the editor adapter, `i18next` only in the translator adapter). |
+| R8 | Every outbound port has a real adapter, an in-memory adapter and a contract suite run against both. |
+| R9 | `ui/` never calls `fetch` or storage APIs directly; the web app never imports from `apps/api`. |
+| R10 | `packages/contracts` depends only on `zod` and the kernel. |
+| R11 | Naming conventions: `*.port.ts`, `*.usecase.ts`, `*.adapter.ts`, `*.contract.ts`. |
+| R12 | No user-facing string literals in `ui/` or in templates: everything goes through message keys. |
+
+Tools: **dependency-cruiser** (R1–R7, R9, R10), **ArchUnitTS** tests (R8, R11),
+ESLint i18n rules (R12). Rule configuration lives in `governance/`, a protected folder (F/D8).
+
+### 3.5 Identity and authorization
 
 ```
-modules/trips/
-  domain/         # entità, macchina a stati, calcoli (funzioni pure, niente I/O)
-  application/    # casi d'uso: submitTrip, approveTrip... orchestrano domain + porte
-  infra/          # repository Prisma, adapter esterni
-  http/           # route Fastify: validazione Zod → caso d'uso → DTO
-  index.ts        # API pubblica del modulo
+ Phone / browser        Zitadel (ours)                    Terun API
+ ───────────────        ──────────────                    ─────────
+ OIDC + PKCE login ──▶  local accounts, MFA, passkeys
+                        (later: Entra / Google / SAML SSO)
+          ◀──────────── access + refresh token
+ sync / API Bearer ───────────────────────────────────▶  TokenVerifier (port)
+                                                          → Principal → authorization policy
 ```
 
-Motivo: la logica che conta (stati, importi, permessi) sta in `domain/`
-ed è testabile senza database. Un revisore umano sa dove guardare.
+- **Who you are**: Zitadel behind `TokenVerifier` and `IdentityDirectory`.
+  Users are created, invited and suspended from our admin console.
+  Future SSO = add an external identity provider in Zitadel; the app does not change.
+- **What you can do**: the `authz` module, entirely ours, in the application database.
+  - Configurable roles → `resource:action` permissions with a **scope**:
+    `own`, `subtree` (direct and indirect reports), `all`.
+    Example: a manager holds `expense-report:approve@subtree`.
+  - Temporary **delegations** (e.g. a substitute while the manager is on leave).
+  - One pure policy function `can(principal, action, resource)` in the domain,
+    table-tested on every combination; the permission matrix is generated into the docs.
+  - Invariants: nobody approves their own requests; no cycles in the hierarchy.
 
-### 3.3 Macchina a stati esplicita
-Ogni richiesta segue transizioni dichiarate in un'unica tabella, non
-`if` sparsi:
+### 3.6 Offline-first and mobile-first (P/P4–P6)
+- Every feature is designed, built and tested **phone first**; desktop is a wider layout.
+- The client reads from its local store and writes **commands** applied optimistically with the
+  shared domain, queued, and pushed when online; the server re-validates and is authoritative.
+  Changes flow back through a per-user change feed.
+- Receipts can be photographed offline; files are stored on the device and uploaded later.
+- Only a few actions need the network to *complete* (final PDF generation, sending email,
+  user administration, publishing templates); they can still be *requested* offline and queue.
 
-```
-DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED ──(email inviata)──▶ CLOSED
-  ▲                   │  └──reject──▶ REJECTED
-  └──────reopen───────┘  (solo il richiedente, solo da SUBMITTED o REJECTED)
-SUBMITTED/DRAFT ──cancel──▶ CANCELLED
-```
+### 3.7 State, audit, reliable email
+- Declarative state machines in the domain; every transition emits an event and an audit entry.
+- State changes and outgoing messages are saved **in the same transaction** (outbox);
+  a worker delivers with retries, backoff and idempotency keys.
+- **Communications** section for managers: drag & drop editor (Puck, as a client adapter) over a
+  palette of email-safe blocks, typed variables, preview, test send, versioning with rollback.
+  Templates are our own JSON, independent from the editor (T/T6).
 
-Ogni transizione scrive una riga in `audit_log` (chi, quando, da→a, nota).
+### 3.8 Internationalization (P/P7)
+- All source, docs and message keys in English. UI ships with `en` and `it`.
+- Messages use ICU MessageFormat; admins can override any message and add locales at runtime;
+  catalogs are versioned and cached offline.
+- Emails and PDFs are rendered in the recipient's locale; dates, numbers and currency via `Intl`.
 
-### 3.4 Gerarchia e approvazioni
-- Albero come *adjacency list* (`user.manager_id`), letture con CTE ricorsiva.
-- Invarianti: niente cicli, un solo responsabile diretto, nessuno approva le proprie richieste.
-- Approvatore di default: responsabile diretto. Gli antenati possono approvare (escalation, assenze).
-- Il motore `approvals` è generico: ogni tipo di richiesta registra le proprie regole.
-
-### 3.5 Autenticazione con account Microsoft
-
-```
- Browser / app            Microsoft Entra ID                API Terun
- ─────────────            ──────────────────                ─────────
- MSAL: login ──────────▶  login aziendale (MFA, SSO)
-           ◀──────────── access token (aud = API Terun)
- GET /api/... Bearer ───────────────────────────────────▶  verifica firma (JWKS),
-                                                            issuer = tenant, aud, scadenza
-                                                            → utente interno (oid)
-```
-
-- App registrata **single-tenant**: entrano solo gli account del tenant aziendale.
-- Il frontend non vede password: usa MSAL (Authorization Code + PKCE).
-  La stessa libreria esiste per iOS/Android, quindi il passaggio a mobile non cambia il flusso.
-- L'API valida i token con le chiavi pubbliche di Entra e collega l'utente
-  tramite `oid` (identificativo stabile), non tramite email.
-- Primo accesso: l'utente viene creato automaticamente (*just-in-time*) se
-  appartiene al tenant; un amministratore lo colloca poi nella gerarchia.
-- Ruoli applicativi (es. `Admin`) definiti come *App roles* in Entra e letti dal token.
-- Opzione: importare il responsabile da Microsoft Graph (`/users/{id}/manager`)
-  per precompilare l'albero, che resta comunque modificabile nel portale.
-- In locale e nei test si usa un provider fittizio attivabile **solo** con
-  `AUTH_MODE=dev`; in produzione l'avvio fallisce se è attivo.
-
-### 3.6 Email: template + outbox
-- Template per tipo evento (es. `trip.approved`) salvati in DB e versionati:
-  destinatari, oggetto, corpo (Handlebars), allegati (CSV/PDF).
-- Anteprima obbligatoria nel portale prima di salvare un template.
-- La transizione di stato e l'inserimento in `outbox` avvengono **nella stessa
-  transazione**; un worker invia con retry e idempotenza. Niente mail perse
-  o duplicate se il server si riavvia.
-
-### 3.7 Contratti condivisi
-Gli schemi Zod in `packages/shared` sono l'unica fonte di verità:
-validano l'input sul server, tipizzano il client e generano l'OpenAPI.
-Una divergenza fra client e server diventa un errore di compilazione.
-
-## 4. Fuori ambito per ora
-Multi-azienda, integrazione paghe, OCR scontrini, notifiche push,
-app native. Sono possibili più avanti senza rifare l'architettura.
+## 4. Out of scope for now
+Multi-company tenancy (Zitadel supports it; the app ignores it until needed),
+direct payroll integration, receipt OCR, push notifications (planned with Capacitor).

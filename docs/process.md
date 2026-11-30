@@ -1,80 +1,75 @@
-# Processo di sviluppo — Human over the loop
+# Development process — human over the loop
 
-> Stato: **PROPOSTA**.
+> Status: **PROPOSED**. Decisions: `openspec/changes/establish-engineering-foundation/design.md` (D5–D9).
 
-Il codice può essere scritto da un agente AI, ma **le decisioni e l'ingresso
-nel ramo principale restano umani**. L'umano non esegue ogni passo:
-approva ai cancelli (gate) definiti sotto e può fermare il lavoro in qualsiasi momento.
+Agents may write most of the code. **Decisions and what reaches `main` stay human.**
+Humans do not run every step: they approve at the gates below and can stop the work at any time.
 
-## 1. Flusso di una funzionalità
+## 1. Spec-driven flow (OpenSpec + ATDD)
 
 ```
- ① Spec ──[G1 umano]──▶ ② Piano ──[G2 umano]──▶ ③ Implementazione ──[G3 CI]──▶ ④ PR ──[G4 umano]──▶ merge
+ explore ─▶ propose ──[G1 human]──▶ apply (ATDD) ──[G2 CI]──▶ PR ──[G3 human]──▶ merge ─▶ L2 ─▶ release
+                                                                                  └─▶ archive when all scenarios pass
 ```
 
-| Fase | Chi produce | Output | Gate |
-|------|-------------|--------|------|
-| ① Spec | umano o agente | `docs/specs/NNN-*.md` con criteri di accettazione | **G1**: l'umano porta la spec a `Approvata` |
-| ② Piano | agente | sezione "Piano" nella spec: file toccati, migrazioni, dipendenze nuove, rischi | **G2**: l'umano approva il piano |
-| ③ Implementazione | agente | commit piccoli su branch dedicato | **G3**: tutti i controlli automatici verdi |
-| ④ Pull request | agente | PR con template compilato | **G4**: review e merge solo umani |
+| Step | Who | Output | Gate |
+|------|-----|--------|------|
+| Explore | human + agent | shared understanding (`/openspec-explore`) | — |
+| Propose | agent or human | `openspec/changes/<id>/`: `proposal.md`, `specs/**` with GIVEN/WHEN/THEN scenarios, `design.md` with decisions and alternatives, `tasks.md` | **G1**: a human approves the *spec PR* (only `openspec/` files). Merged = approved. |
+| Apply | agent | 1) acceptance tests generated from the scenarios, seen failing; 2) implementation, task by task, small PRs | **G2**: all L0/L1 checks green |
+| Review | human | reviewed and squash-merged PR | **G3**: human approval, code owners on protected paths |
+| Archive | agent | `openspec archive <id>` once every scenario passes on main; specs move to `openspec/specs/` | archive check (SA-007) |
 
-Una scelta architetturale nuova richiede un ADR (`docs/adr/`) approvato prima del codice.
+Rules of thumb:
+- **No code without an approved change.** A bug fix that changes behaviour adds or modifies a scenario first.
+- **Decisions go in `design.md`** of the change that needs them, with alternatives. No standalone ADRs:
+  the archive of changes is the decision log, and `docs/architecture.md` is the single living summary.
+- **Scenarios are tests.** Each has a stable ID and tags (`@domain`, `@app`, `@api`, `@ui`, `@offline`, `@i18n`).
+  `@ui` runs on phone and desktop viewports; `@offline` also runs with the network disabled.
+- **Mobile, offline and i18n are part of every change**, not follow-ups.
 
-## 2. Controlli automatici (G3)
+## 2. Pipelines
 
-Locali (pre-commit con lefthook, veloci) e in CI su ogni PR:
+| Level | When | Scope |
+|-------|------|-------|
+| L0 | every commit, and before an agent finishes its turn | seconds: format, lint, typecheck, architecture, unit, spec validation, secrets, commit lint, sensitive terms |
+| L1 | every push to a PR/MR branch | full checks, incremental mutation, acceptance on touched scenarios, security, compatibility |
+| L2 | every merge to main | deep: full mutation, full acceptance in all locales, a11y, mobile performance, image scan, SBOM, DAST, load smoke → **release** |
+| L3 | nightly / weekly | full DAST, uncached mutation, flaky tests, Scorecard, Renovate |
 
-| Controllo | Strumento | Blocca la merge |
-|-----------|-----------|-----------------|
-| Formattazione | Prettier | Sì |
-| Lint (incl. confini tra moduli) | ESLint + `import/no-restricted-paths` | Sì |
-| Tipi | `tsc --noEmit`, `strict` | Sì |
-| Test unitari | Vitest; copertura ≥ 90% su `domain/` | Sì |
-| Test di integrazione | Vitest + Postgres reale (service container) | Sì |
-| Test e2e dei criteri di accettazione | Playwright | Sì |
-| Migrazioni coerenti con lo schema | `prisma migrate diff --exit-code` | Sì |
-| Contratto API invariato o aggiornato | diff OpenAPI generato vs committato | Sì |
-| Segreti nel codice | gitleaks | Sì |
-| Vulnerabilità dipendenze | `pnpm audit --prod` (high/critical) | Sì |
-| Licenze dipendenze | lista consentita | Sì |
+Exact checks and thresholds: capability `quality-gates`. Releases: capability `release-management`.
 
-## 3. Revisione umana (G4)
+## 3. Human control (and what agents cannot do)
 
-- `main` protetto: niente push diretti, niente force push, PR obbligatoria,
-  almeno **1 approvazione umana**, CI verde, branch aggiornato.
-- `CODEOWNERS` impone la revisione del responsabile su aree sensibili:
-  migrazioni DB, autenticazione/autorizzazione, template email, CI, dipendenze.
-- PR piccole: obiettivo < 400 righe modificate (escluso codice generato).
-- Il template PR chiede: spec di riferimento, cosa è cambiato, come verificarlo,
-  migrazioni, nuove dipendenze, rischi, screenshot.
+See capability `agent-governance` and `CLAUDE.md`. In short:
+- `main` is protected: PR required, squash only, required checks, code-owner review on protected paths,
+  no bypass, no force push. Agents push only to their own branches and never approve or merge.
+- Rule files (`governance/`, `.claude/`, `.github/`, `CLAUDE.md`, `openspec/config.yaml`, agent skills) are
+  protected: agents are blocked locally and CI requires a code owner. CI evaluates PRs with the **target
+  branch's** rules, and thresholds only go up.
+- Deploying a release to production needs human approval.
 
-## 4. Regole per l'agente
+## 4. Definition of Done
 
-Sono in `CLAUDE.md` alla radice. In sintesi l'agente:
-- non fa merge, non scrive su `main`, non fa force push;
-- non aggiunge dipendenze, non cambia lo schema DB, non tocca auth/permessi,
-  non introduce pattern nuovi **senza un piano approvato** che li citi;
-- esegue tutti i controlli locali prima di ogni commit e riporta l'esito reale;
-- quando una spec è ambigua si ferma e chiede, non inventa regole di business;
-- non legge né scrive segreti reali; usa solo dati fittizi.
+- [ ] Every scenario of the change passes at every tagged level (phone, desktop, offline, each locale)
+- [ ] L1 and L2 green; no threshold lowered
+- [ ] Migrations reviewed; reversible or justified
+- [ ] Audit entries for every state transition
+- [ ] No user-facing literal strings; `en` and `it` complete
+- [ ] `docs/architecture.md` updated if the architecture changed
+- [ ] Human approval of the PR; change archived after the last PR
 
-## 5. Definition of Done
+## 5. Public repository hygiene
 
-- [ ] Criteri di accettazione della spec coperti da test automatici
-- [ ] Controlli G3 verdi
-- [ ] Migrazioni revisionate e reversibili (o motivato perché no)
-- [ ] Audit log presente per ogni transizione di stato
-- [ ] Testi UI in italiano, accessibilità di base (label, focus, contrasto)
-- [ ] Documentazione aggiornata (spec, ADR, README)
-- [ ] Approvazione umana della PR
+The repository is public. Only fictional data in code, specs, tests and seeds (people `E1`, `M1`, `A1`,
+`example.test` addresses, invented places and amounts). Real names, emails, customers, suppliers,
+rates or internal documents never enter the repository. A sensitive-terms denylist is kept **outside**
+the repository (`.git/info/sensitive-terms` locally, a CI secret remotely) and is checked on L0 and L1.
 
-## 6. Ambienti
+## 6. Environments
 
-| Ambiente | Scopo | Dati |
-|----------|-------|------|
-| locale | sviluppo; Docker Compose con Postgres + Mailpit | seed fittizi |
-| preview (opzionale) | un'istanza per PR, per la verifica umana | seed fittizi |
-| produzione | rilascio manuale da tag, dopo approvazione | reali |
-
-In locale e in preview le email non escono mai: vanno a Mailpit.
+| Environment | Purpose | Data | Email |
+|-------------|---------|------|-------|
+| local | development; Docker Compose: Postgres, Zitadel, Mailpit, MinIO | fictional seeds | Mailpit |
+| preview (optional) | one per PR, for human verification on a phone | fictional seeds | Mailpit |
+| production | released versions, deployed after human approval | real | real provider |

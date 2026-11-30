@@ -1,11 +1,12 @@
-# Le PR che toccano questi percorsi richiedono la revisione del responsabile.
-*                                   @loradd
-/docs/adr/                          @loradd
-/apps/api/prisma/                   @loradd
-/apps/api/src/platform/auth/        @loradd
-/apps/api/src/modules/approvals/    @loradd
-/apps/api/src/modules/notifications/ @loradd
-/.github/                           @loradd
-/CLAUDE.md                          @loradd
-/package.json                       @loradd
-/pnpm-lock.yaml                     @loradd
+# Changes to these paths require review by a code owner (branch protection must require it).
+*                         @loradd
+/governance/              @loradd
+/.claude/                 @loradd
+/.agents/                 @loradd
+/.github/                 @loradd
+/CLAUDE.md                @loradd
+/AGENTS.md                @loradd
+/openspec/config.yaml     @loradd
+/lefthook.yml             @loradd
+/package.json             @loradd
+/pnpm-lock.yaml           @loradd
