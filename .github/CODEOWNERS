@@ -1,0 +1,11 @@
+# Le PR che toccano questi percorsi richiedono la revisione del responsabile.
+*                                   @loradd
+/docs/adr/                          @loradd
+/apps/api/prisma/                   @loradd
+/apps/api/src/platform/auth/        @loradd
+/apps/api/src/modules/approvals/    @loradd
+/apps/api/src/modules/notifications/ @loradd
+/.github/                           @loradd
+/CLAUDE.md                          @loradd
+/package.json                       @loradd
+/pnpm-lock.yaml                     @loradd
