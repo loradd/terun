@@ -81,13 +81,32 @@ Living architecture description: `docs/architecture.md`. This document records t
   sync-protocol compatibility, license allowlist, secrets scanning.
 - **Consequences:** higher CI cost, mitigated by caching, incremental L1 runs and parallel jobs.
 
-### D7 — Releases
-- **Decision:** squash merges with Conventional Commit PR titles; semantic-release on every fully green
-  L2 run computes the version, publishes release notes aggregating the commits, tags `vX.Y.Z`, publishes
-  a signed container image with SBOM and provenance. No bot commits to main. `0.x` until stable.
-  Deploy to production requires human approval.
-- **Alternatives considered:** release-please (a release PR per release: an extra human step we do not
-  need, since deploy is already gated); manual tagging.
+### D7 — Conventional Commits and release train
+- **Decision:**
+  - Squash merges; PR title = commit message, linted (commitlint, conventional config) in the commit-msg
+    hook and in L1. Scopes are restricted to capability names (read from `openspec/`) plus technical scopes
+    `ci`, `deps`, `governance`, `release`, `docs`, `repo`, so the changelog maps to capabilities.
+  - **Channels** (semantic-release with channel branches):
+
+    | Channel | Branch | Version | Produced | Environment |
+    |---------|--------|---------|----------|-------------|
+    | alpha | `main` | `X.Y.Z-alpha.N` | every fully green L2, automatic | alpha (auto-deploy, dogfooding) |
+    | beta | `beta` | `X.Y.Z-beta.N` | release train cut, human-approved fast-forward of `beta` to a green main commit | beta (pilot users) |
+    | stable | `stable` | `X.Y.Z` | after soak period (default 7 days) with no `release-blocker`, human-approved fast-forward | production, deploy approved by a human |
+
+  - **Train**: a scheduled workflow (default every second Monday) opens a "Release train X.Y" issue with the
+    changelog, the candidate commit and the checklist; approving its environment gate performs the promotion.
+  - **Hotfix**: fix on main first, then cherry-pick PR to `beta` or `stable` → patch release on that channel.
+  - **Build once, promote by digest**: images are built per main commit and tagged by SHA; channels retag the same
+    digest; signatures (cosign keyless), SBOM and provenance refer to the digest. No release commits to main.
+  - Released issues and PRs get a comment and a `released:<channel>` label.
+  - Future store apps map naturally: alpha → internal testing / TestFlight internal, beta → closed testing /
+    TestFlight external, stable → staged production rollout.
+- **Alternatives considered:** release on every green main straight to stable (no soak time for a business app);
+  release-please (one release PR per release; good, but channels and promotion by digest are less natural);
+  GitFlow with long-lived develop/release branches (heavier, more merges).
+- **Consequences:** three protected branches; promotion workflows need a narrowly scoped bypass to fast-forward
+  `beta` and `stable`; cadence is configurable.
 
 ### D8 — Governance and agent enforcement
 - **Decision:** defence in depth.
@@ -101,6 +120,15 @@ Living architecture description: `docs/architecture.md`. This document records t
   4. Platform: protected main (PR required, squash only, required checks, code-owner review, no bypass,
      no force push); agents push only to their own branches and cannot approve.
 - **Rationale:** local hooks stop accidents and well-meant shortcuts; only the server side is a guarantee.
+- **Finding:** cloud agent sessions currently act on GitHub with the owner's credentials, which have **admin**
+  rights on the repository. Server-side consequences:
+  - Rulesets for checks (PR required, required status checks, no force push, no deletion) are configured with
+    **no bypass actors at all**, so nothing red can reach `main`, `beta` or `stable`, whoever merges.
+  - A required approving review is impossible while PRs are authored with the owner's identity (authors cannot
+    approve their own PRs). Options: (a) a dedicated bot account or GitHub App with write (not admin) permission
+    for agent sessions, so the owner reviews and approves; (b) keep the owner identity, require checks without
+    approvals, and rely on the agent guard (merge commands blocked) plus the audit trail ("merged by" is visible).
+    Recommended: (a) as soon as practical.
 - **Consequences:** changing a rule is a deliberate, human-reviewed PR.
 
 ### D9 — Public repository hygiene
@@ -108,11 +136,52 @@ Living architecture description: `docs/architecture.md`. This document records t
   denylist kept **outside** the repository (local file in `.git/info/`, CI secret) checked on L0 and L1;
   commits authored with a no-reply identity.
 
+### D10 — GitHub as the single platform (open source)
+- **Decision:** GitHub Actions (CI/CD), Issues and sub-issues, Projects, Releases, Packages (GHCR), Pages
+  (PR previews and reports), code scanning (CodeQL), secret scanning with push protection, Dependabot alerts,
+  Renovate for update PRs, OpenSSF Scorecard.
+- **Cost:** for a public repository the standard GitHub-hosted runners, code scanning, secret scanning, Projects,
+  Pages and public packages are free; limits that matter are concurrency (about 20 concurrent jobs on the free
+  plan), job duration (6 h), cache size (10 GB). Larger runners are paid and not needed. Costs outside GitHub:
+  production hosting, email provider, domain, AI agent usage.
+- **Open-source hygiene:** license (open question), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`;
+  workflows triggered by `pull_request` only (never `pull_request_target` with PR code), minimal `permissions`,
+  actions pinned by commit SHA; secrets (e.g. the sensitive-terms denylist) are unavailable to fork PRs, which
+  therefore require maintainer review before merge.
+- **Alternatives considered:** GitLab (equivalent capabilities; the repository and community are on GitHub).
+
+### D11 — Work tracking mirrors OpenSpec
+- **Decision:** OpenSpec stays the source of truth. A workflow syncs each change to an epic issue and its tasks to
+  sub-issues (REST API, `GITHUB_TOKEN`), closes them as tasks are checked, posts scenario progress after L2 and
+  closes the epic on archive. The project board (user-owned Projects v2) auto-adds issues through its built-in
+  workflows, so no extra token is needed. Labels: `epic`, `task`, `capability:<name>`, `status:proposed`,
+  `release-blocker`, `released:<channel>`. Iteration field = release train.
+- **Alternatives considered:** issues as the source of truth (agents would need two places to update);
+  external trackers (Linear, Jira: another tool, not public).
+
+### D12 — Development entirely from a phone
+- **Decision:**
+  - Agents work in cloud sessions; the cloud environment's setup script installs dependencies so every new
+    session is ready (`mobile-development-workflow`).
+  - Humans approve specs and code by reviewing and merging PRs in the GitHub app or mobile browser.
+  - Every client PR gets a **static preview** on GitHub Pages (`/pr-<number>/`): a dedicated composition root wires
+    in-memory adapters and fictional seed data, so the full app runs in the phone browser without a backend —
+    a direct benefit of the hexagonal architecture. Full-stack previews can come later.
+  - One sticky PR comment with check results, report links (Pages) and phone/desktop screenshots from Playwright.
+  - Agents subscribe to their PR's activity and fix failing checks; they never merge.
+  - Governance changes need an unlocked session: a separate cloud environment whose variables include the unlock
+    flag, used only by a human for rule changes (creating or editing it requires the owner's approval).
+- **Consequences:** previews contain fictional data only (Pages sites are public).
+
 ## Risks / Trade-offs
 - Heavy gates slow the first features → mitigated by starting small and caching.
 - Local hook heuristics on shell commands can be bypassed by a determined process → CI and platform rules are authoritative.
 - OpenSpec is young and moves fast → pinned version, upgrades via reviewed PRs.
 
 ## Open Questions
-- Hosting platform for CI: stay on GitHub (current) or move to GitLab? Tools are equivalent; workflows differ.
-- Production hosting (EU region) — to decide before the first deploy.
+- License: AGPL-3.0 (modifications offered as a service must be shared), Apache-2.0 or MIT (maximum adoption)?
+- Train cadence and soak period: proposed every 2 weeks, 7 days on beta.
+- Agent identity on GitHub: dedicated bot with write permission (recommended) or owner identity?
+- The repository has no `main` branch yet (the working branch became the default): create `main` from the
+  approved state and make it the default.
+- Production hosting (EU region) — to decide before the first stable release.

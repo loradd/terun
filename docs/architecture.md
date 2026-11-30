@@ -39,7 +39,8 @@ Approvers come from a **configurable tree hierarchy**.
 | Email | Provider-independent (SMTP adapter); visual drag & drop template editor (Puck) | T/T6 |
 | Specs / tests | OpenSpec specs; scenarios executed as acceptance tests (ATDD) | F/D5 |
 | Quality / CI | Layered pipelines: MR, merge to main (deep), nightly; mutation testing | F/D6 |
-| Releases | Automatic semver release on every fully green main pipeline | F/D7 |
+| Releases | Conventional Commits (linted); alpha on every green main, release train to beta and stable | F/D7 |
+| Platform | GitHub: Actions, Issues/Projects, Releases, GHCR, Pages (PR previews), code scanning | F/D10–D12 |
 | Governance | Protected rules: agents must run them and cannot modify them | F/D8–D9 |
 | Offline | **Offline-first**: local store + command queue + change feed sync | P/P4–P5 |
 | i18n | English source, ICU messages, translations configurable at runtime | P/P7 |

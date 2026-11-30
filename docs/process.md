@@ -37,7 +37,30 @@ Rules of thumb:
 | L2 | every merge to main | deep: full mutation, full acceptance in all locales, a11y, mobile performance, image scan, SBOM, DAST, load smoke → **release** |
 | L3 | nightly / weekly | full DAST, uncached mutation, flaky tests, Scorecard, Renovate |
 
-Exact checks and thresholds: capability `quality-gates`. Releases: capability `release-management`.
+Exact checks and thresholds: capability `quality-gates`. Everything runs on GitHub Actions (free for public repositories).
+
+## 2a. Commits and release train
+
+- Squash merges; the PR title is the commit, linted as a Conventional Commit. Scope = capability name
+  (e.g. `feat(expense-reports): add mileage`) or `ci`, `deps`, `governance`, `release`, `docs`, `repo`.
+- Channels: **alpha** (every green L2 on `main`, auto-deployed) → **beta** (train cut every 2 weeks, human-approved)
+  → **stable** (after 7 days on beta without `release-blocker`, human-approved; production deploy approved separately).
+- Built once, promoted by image digest. Hotfix: main first, then cherry-pick PR to the channel.
+- Details: capability `release-management`.
+
+## 2b. Tracking
+
+OpenSpec is the source of truth; GitHub mirrors it: one **epic** issue per change, one **task** sub-issue per task,
+a project board with status, capability and train. Implementation PRs reference their task (`Closes #N`).
+Details: capability `work-tracking`.
+
+## 2c. Working from a phone
+
+- Agents work in cloud sessions and follow their PRs (fixing failing checks); they never merge.
+- Every client PR has a **preview URL** (the app running in the browser with in-memory adapters and fictional data)
+  and one summary comment with checks, report links and phone/desktop screenshots.
+- Humans review, approve and merge in the GitHub app. Rule changes happen only in a separate, human-unlocked environment.
+- Details: capability `mobile-development-workflow`.
 
 ## 3. Human control (and what agents cannot do)
 
