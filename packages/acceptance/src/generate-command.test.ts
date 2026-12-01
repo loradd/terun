@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { generateCommand, generateFeatures } from './generate-command.ts';
 import { parseScenario, toFeature } from './scenario.ts';
 
-const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp');
+// One folder per test file: files run in parallel, so each removes only its own folder.
+const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp', 'generate');
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const tmp = () => {
   mkdirSync(scratch, { recursive: true });
