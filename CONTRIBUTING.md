@@ -27,11 +27,12 @@ In short:
   emails, customers, suppliers, rates or internal documents.
 - Every feature must work on a phone and offline.
 
-## Sign-off
+## Contributor License Agreement
 
-By contributing you agree that your contribution is licensed under AGPL-3.0-only. Sign off your commits
-(`git commit -s`) to certify the [Developer Certificate of Origin](https://developercertificate.org/).
-<!-- The contributor terms (DCO vs CLA) are an open question in the engineering foundation change. -->
+External contributions are accepted only after signing the project's Contributor License Agreement (CLA).
+The CLA lets the maintainer keep the option of offering future versions of Terun under other licenses in
+addition to AGPL-3.0-only; your contribution remains available under AGPL-3.0-only. A bot will ask you to sign
+it on your first pull request; until then the pull request cannot be merged.
 
 ## Reporting issues
 

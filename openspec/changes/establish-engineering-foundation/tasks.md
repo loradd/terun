@@ -13,7 +13,8 @@
 - [ ] 2.5 [human] Enable secret scanning push protection, Dependabot alerts, private vulnerability reporting
 - [ ] 2.6 [human] Extend CODEOWNERS with the owned areas of design D8
 - [ ] 2.7 [human] Create the unlocked cloud environment for governance sessions; add the CI secret for sensitive terms
-- [ ] 2.8 Labels and draft epics for the proposed changes
+- [x] 2.8 Labels and draft epics for the proposed changes
+- [ ] 2.9 [human] CLA text and CLA Assistant as a required check; Code of Conduct contact (before external contributions)
 
 ## 3. Governance (first, so everything after is guarded)
 - [x] 3.1 Agent guard hooks and stop hook, with tests

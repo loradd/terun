@@ -181,10 +181,17 @@ Living architecture description: `docs/architecture.md`. This document records t
   Pages and public packages are free; limits that matter are concurrency (about 20 concurrent jobs on the free
   plan), job duration (6 h), cache size (10 GB). Larger runners are paid and not needed. Costs outside GitHub:
   production hosting, email provider, domain, AI agent usage.
-- **License: AGPL-3.0-only** (decided). Consequences: every deployment must offer users the source of the running
-  version (capability `source-availability` in `add-platform-core`); runtime dependencies must be AGPL-compatible
-  (license allowlist in L1); Zitadel (AGPL) is unaffected as a separate service.
-- **Open-source hygiene:** `LICENSE`, `CONTRIBUTING.md` (contributor terms: DCO sign-off proposed),
+- **License: AGPL-3.0-only** (decided), with the owner as sole copyright holder so that a commercial or dual
+  license remains possible for future versions. Consequences: every deployment must offer users the source of the
+  running version (capability `source-availability` in `add-platform-core`); runtime dependencies must be
+  AGPL-compatible (license allowlist in L1), copyleft libraries included by choice (no stricter constraint for now;
+  a future commercial license would require replacing in-process copyleft dependencies); Zitadel (AGPL) is
+  unaffected as a separate service.
+- **Contributor terms: CLA** (decided). External PRs need a signed CLA, checked by CLA Assistant as a required
+  status check; agent commits come from the owner-operated agent account and need no CLA.
+  To verify with a lawyer before any commercial use: copyright status of agent-generated code, and ownership of
+  code written in an employment context.
+- **Open-source hygiene:** `LICENSE`, `CONTRIBUTING.md` (CLA),
   `SECURITY.md` (private vulnerability reporting), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1);
   workflows triggered by `pull_request` only (never `pull_request_target` with PR code), minimal `permissions`,
   actions pinned by commit SHA; secrets (e.g. the sensitive-terms denylist) are unavailable to fork PRs, which
@@ -219,8 +226,9 @@ Living architecture description: `docs/architecture.md`. This document records t
 - OpenSpec is young and moves fast → pinned version, upgrades via reviewed PRs.
 
 ## Open Questions
-- Contributor terms: DCO sign-off (simple) or a CLA (needed only to keep the option of dual licensing)?
-- Contact for Code of Conduct reports (a dedicated address, not a personal one).
+- Contact for Code of Conduct reports (a dedicated address, not a personal one) — postponed, required before
+  accepting external contributions.
+- CLA text — to prepare (e.g. based on a standard individual CLA) before accepting external contributions.
 - The repository has no `main` branch yet; the agent guard rightly blocks agents from creating it:
   the owner creates `main` from the working branch and makes it the default.
 - Decided: AGPL-3.0-only; train every 2 weeks with 7 days on beta, gated by nightly checks; dedicated agent
