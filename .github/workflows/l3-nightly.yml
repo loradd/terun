@@ -1,0 +1,72 @@
+# L3: nightly checks on main (capability quality-gates QG-008, release-management RM-015, design D6).
+# First slice of task 6.4: full mutation testing without caches. When a nightly run fails, an issue
+# labelled `release-blocker` is opened (or updated) with the failing jobs and the commit; it is closed
+# when a later nightly run passes.
+# Rules: scheduled and manual triggers only, read-only token except where an issue is written,
+# actions pinned by SHA.
+name: L3 nightly
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: l3-nightly
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    name: mutation (full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # The triggering commit (github.sha), the same one the release-blocker issue reports (RM-014, RM-015).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # no dependency cache: the nightly run starts clean
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Mutation testing (full, threshold 80%)
+        run: pnpm mutation
+
+  release-blocker:
+    name: release blocker
+    needs: [mutation]
+    # Runs after success or failure, not when the run was cancelled.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the release-blocker issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs) }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Nightly L3 run failing on main'
+          failed=$(printf '%s' "$RESULTS" | jq -r 'to_entries[] | select(.value.result != "success") | "- `\(.key)`: \(.value.result)"')
+          issue=$(gh issue list --label release-blocker --state open --search "\"$title\" in:title" \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [ -n "$failed" ]; then
+            body=$(printf 'Failing jobs:\n%s\n\nCommit: %s\nRun: %s\n' "$failed" "$SHA" "$RUN_URL")
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --title "$title" --label release-blocker --body "$body"
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Nightly L3 passed on $SHA: $RUN_URL"
+          fi

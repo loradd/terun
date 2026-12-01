@@ -9,6 +9,7 @@ dev-dist
 playwright-report
 test-results
 reports/mutation
+.stryker-tmp
 .claude/settings.local.json
 
 # Generated acceptance features (from OpenSpec scenarios)
