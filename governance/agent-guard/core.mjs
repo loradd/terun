@@ -64,6 +64,12 @@ function mentionsProtected(text, patterns) {
 
 // ---- File-changing commands (path protection) ---------------------------------------------------
 
+/** Brace expansion: `gov{ernance,}` → `governance`, `gov`. */
+function expandBraces(v) {
+  const m = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(v);
+  return m ? m[2].split(',').flatMap((x) => expandBraces(`${m[1]}${x}${m[3]}`)) : [v];
+}
+
 const operands = (words) => {
   const end = words.findIndex((w) => w.v === '--');
   const before = end < 0 ? words : words.slice(0, end);
@@ -106,10 +112,12 @@ function gitPathTargets(args) {
   }
   const sub = args[i]?.v;
   const rest = args.slice(i + 1);
-  const dash = rest.findIndex((w) => w.v === '--');
-  const checkout = dash >= 0 ? rest.slice(dash + 1) : operands(rest).slice(1);
-  const paths = ['restore', 'rm', 'mv'].includes(sub) ? operands(rest) : sub === 'checkout' ? checkout : [];
-  return tree(paths.map((w) => (base && !w.v.startsWith('/') ? { ...w, v: `${base.v}/${w.v}`, dyn: w.dyn || base.dyn } : w)));
+  // Every operand may be a path (`git checkout CLAUDE.md`); branch names resolve to unprotected paths.
+  const paths = ['restore', 'rm', 'mv', 'checkout'].includes(sub) ? operands(rest) : [];
+  return tree(paths).map((w) => {
+    if (w.v.startsWith(':/')) return { ...w, v: w.v.slice(2), top: true, git: true }; // relative to the root
+    return base && !w.v.startsWith('/') ? { ...w, v: `${base.v}/${w.v}`, dyn: w.dyn || base.dyn, git: true } : { ...w, git: true };
+  });
 }
 
 // ---- Denylist (D19) -------------------------------------------------------------------------------
@@ -133,7 +141,9 @@ function checkGit(words, block) {
     options.push(rest[j]);
     if (sub === 'commit' && COMMIT_MESSAGE.test(rest[j])) j++;
   }
-  if (options.includes('--no-verify')) return block('skipping git hooks (--no-verify) is not allowed');
+  // git accepts unique prefixes of long options (`--no-veri`).
+  const abbrev = (o, full, min) => o.length >= min && full.startsWith(o.split('=')[0]);
+  if (options.some((o) => abbrev(o, '--no-verify', 6))) return block('skipping git hooks (--no-verify) is not allowed');
   if (sub === 'commit' && options.some((o) => /^-[a-zA-Z]*n/.test(o) && !o.startsWith('--'))) {
     return block('skipping git hooks (commit -n) is not allowed');
   }
@@ -141,8 +151,8 @@ function checkGit(words, block) {
   if (sub !== 'push') return null;
   const refspecs = [];
   for (const o of options) {
-    if (/^(--force|-f$|-[a-z]*f|\+)/.test(o)) return block('force push is not allowed');
-    if (/^--(mirror|all|branches)$/.test(o)) return block('pushing every branch includes protected branches; name one branch');
+    if (/^(--for|-f$|-[a-z]*f|\+)/.test(o)) return block('force push is not allowed');
+    if (['--mirror', '--all', '--branches'].some((f) => abbrev(o, f, 4))) return block('pushing every branch includes protected branches; name one branch');
     if (!o.startsWith('-')) refspecs.push(o);
   }
   if (refspecs.length < 2) return block('name the branch to push, e.g. "git push -u origin <branch>"');
@@ -168,7 +178,7 @@ const HTTP_CLIENTS = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', '
 function checkHttpCredentials(words, block) {
   const toGitHub = words.some((w) => /api\.github\.com/.test(w));
   const auth = words.some((w) =>
-    /^authorization:|gh auth token|\$\{?(GH_TOKEN|GITHUB_TOKEN)\b|^--oauth2-bearer$|^(-u|--user)$/i.test(w),
+    /^(--header=|-H\s*)?authorization:|gh auth token|\$\{?(GH_TOKEN|GITHUB_TOKEN)\b|^--oauth2-bearer$|^(-u|--user)(=|$)|^-u\S/i.test(w),
   );
   return toGitHub && auth ? block(`${ADMIN}; use gh api, whose calls the guard can check`) : null;
 }
@@ -237,11 +247,44 @@ const OUTPUT = /^(>|>>|>\||&>|&>>|<>|>&)$/;
 function evaluateShell(command, ctx, block) {
   const resolve = (v, cwd) => toRepoRelative(v.startsWith('/') ? v : `${cwd}/${v}`, ctx.root);
   const tokens = protectedTokens(ctx.patterns);
-  const touches = (word, cwd) => {
-    if (word.dyn || /[*?[~]/.test(word.v)) return mentionsProtected(word.v, ctx.patterns);
-    const rel = resolve(word.v, cwd);
+  const absolute = (v, cwd) => (v.startsWith('/') ? v : `${cwd}/${v}`);
+  /** The repository root or one of its ancestors (`rm -rf ..`, `rm -rf /`). */
+  const ancestor = (abs) => {
+    const a = toRepoRelative(abs, '/');
+    return a !== null && `${ctx.root.replace(/\/$/, '')}/`.startsWith(a === '' ? '/' : `/${a}/`);
+  };
+  const touchesPath = (v, cwd, isTree) => {
+    const rel = resolve(v, cwd);
     if (isProtectedPath(rel, ctx.patterns) || isProtectedPath(`${rel}/`, ctx.patterns)) return true;
-    return Boolean(word.tree) && rel !== null && (rel === '' || tokens.some((t) => t.startsWith(`${rel}/`)));
+    if (!isTree) return false;
+    return rel === null ? ancestor(absolute(v, cwd)) : rel === '' || tokens.some((t) => t.startsWith(`${rel}/`));
+  };
+  /** A shell glob matches a protected path, or lies inside one; git pathspec globs also match across `/`. */
+  const touchesGlob = (v, cwd, isTree, git) => {
+    const segs = v.split('/');
+    const k = segs.findIndex((x) => /[*?[]/.test(x));
+    const fixed = segs.slice(0, k).join('/') || (v.startsWith('/') ? '/' : '.');
+    if (touchesPath(fixed, cwd, git)) return true;
+    const base = resolve(fixed, cwd);
+    if (base === null) return isTree && ancestor(absolute(fixed, cwd));
+    const res = segs.slice(k).map((x) => {
+      const body = x.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\[!/g, '[^').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]');
+      return new RegExp(`^${body}$`);
+    });
+    return tokens.some((t) => {
+      const rest = base === '' ? t : t.startsWith(`${base}/`) ? t.slice(base.length + 1) : null;
+      if (rest === null) return false;
+      const ts = rest.split('/');
+      const n = Math.min(ts.length, res.length);
+      return res.slice(0, n).every((re, i) => re.test(ts[i])) && (res.length >= ts.length || isTree);
+    });
+  };
+  const touches = (word, cwd) => {
+    if (word.dyn || word.v.startsWith('~')) return mentionsProtected(word.v, ctx.patterns);
+    const at = word.top ? ctx.root : cwd;
+    return expandBraces(word.v).some((v) =>
+      /[*?[]/.test(v) ? touchesGlob(v, at, Boolean(word.tree), Boolean(word.git)) : touchesPath(v, at, Boolean(word.tree)),
+    );
   };
   let cwd = ctx.root;
   for (const { words: all, redirects, bodies } of parseShell(command)) {

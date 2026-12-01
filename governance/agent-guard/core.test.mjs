@@ -245,6 +245,36 @@ describe('Review of the D19 guard', () => {
   });
 });
 
+describe('Re-review of the D19 guard', () => {
+  const c = { ...ctx, patterns: [...patterns, '.git/hooks/**', '.git/config', 'package.json'] };
+  const blocks = (list) => list.forEach((cmd) => assert.equal(bash(cmd, c), 'block', cmd));
+  const allows = (list) => list.forEach((cmd) => assert.equal(bash(cmd, c), 'allow', cmd));
+  it('blocks abbreviated long options of the denylist', () => {
+    blocks(['git commit --no-veri -m x', 'git push --no-verif origin feat', 'git push --forc origin feat',
+      'git push --mirr origin', 'git push --al origin']);
+    allows(['git commit --verbose -m x', 'git push --follow-tags origin feat']);
+  });
+  it('protects the root and its ancestors', () => {
+    blocks(['rm -rf ..', 'cd packages && rm -rf ../..', 'rm -rf /', 'rm -rf /repo', 'chmod -R 000 /']);
+    allows(['rm -rf /tmp/build', 'rm -rf ../other-checkout/dist']);
+  });
+  it('resolves globs and braces against the working directory', () => {
+    blocks(['rm -rf *', 'rm -r ./*', 'mv * /tmp', 'chmod -R 000 *', 'rm -rf g*', 'rm -rf governanc?',
+      'rm -rf {governance,x}', 'rm -rf gov{ernance,}', 'cd governance; rm -f *', 'rm .github/workflows/*.yml']);
+    allows(['rm -f *.log', 'rm -rf packages/domain/dist/*', 'rm -rf {dist,coverage}', 'cd docs && rm -f *.tmp']);
+  });
+  it('reads every git checkout operand that names a protected path as a path', () => {
+    blocks(['git checkout CLAUDE.md', 'git checkout governance/protected-paths.json', 'git checkout .',
+      'git checkout --theirs CLAUDE.md', "git checkout -- '*.md'", 'git restore :/governance', 'git restore "*"']);
+    allows(['git checkout main', 'git checkout -b claude/x origin/main', 'git checkout -- docs/a.md']);
+  });
+  it('reads attached credential forms of HTTP clients', () => {
+    blocks(['wget --header="Authorization: token x" https://api.github.com/repos/o/r',
+      'curl --user=me:tok https://api.github.com/user', 'curl -ume:tok https://api.github.com/user',
+      'curl -HAuthorization:x https://api.github.com/user']);
+  });
+});
+
 describe('AG-021 everything else is allowed', () => {
   it('allows tools in no list, inside or outside packages', () => {
     for (const c of [
