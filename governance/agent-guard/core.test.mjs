@@ -186,6 +186,49 @@ describe('AG-020 pull request reviews', () => {
   });
 });
 
+describe('Review findings', () => {
+  it('blocks GitHub administration with the owner token', () => {
+    assert.equal(bash('gh api -X DELETE repos/o/r/branches/main/protection'), 'block');
+    assert.equal(bash('gh api -X DELETE repos/o/r/rulesets/1'), 'block');
+    assert.equal(bash('gh api -X PATCH repos/o/r -f default_branch=x'), 'block');
+    assert.equal(bash('gh api -X PUT repos/o/r/collaborators/x'), 'block');
+    assert.equal(bash('gh api -X PUT repos/o/r/environments/production'), 'block');
+    assert.equal(bash('gh api -X POST repos/o/r/hooks -f name=web'), 'block');
+    assert.equal(bash('gh api -X PUT repos/o/r/actions/permissions -F enabled=false'), 'block');
+    assert.equal(bash('gh secret set TERUN_SENSITIVE_TERMS --body x'), 'block');
+    assert.equal(bash('gh repo edit --default-branch x'), 'block');
+    assert.equal(bash('gh auth token'), 'block');
+    assert.equal(bash('curl -H "Authorization: Bearer $(gh auth token)" https://api.github.com/repos/o/r'), 'block');
+    assert.equal(bash('curl -X DELETE -H "Authorization: token x" https://api.github.com/repos/o/r/rulesets/1'), 'block');
+  });
+  it('still allows reading settings and ordinary GitHub work', () => {
+    assert.equal(bash('gh api repos/o/r/rulesets'), 'allow');
+    assert.equal(bash('gh api repos/o/r/branches/main/protection'), 'allow');
+    assert.equal(bash('gh api repos/o/r/pulls -f title=x -f head=claude/x -f base=main'), 'allow');
+    assert.equal(bash('gh api -X PATCH repos/o/r/pulls/5 -f base=main'), 'allow');
+    assert.equal(bash('curl -sL https://api.github.com/repos/o/r/releases/latest'), 'allow');
+  });
+  it('requires an explicit, unprotected push destination', () => {
+    assert.equal(bash('git push'), 'block');
+    assert.equal(bash('git push origin'), 'block');
+    assert.equal(bash('git push -u origin HEAD'), 'block');
+    assert.equal(bash('git push -u origin claude/x'), 'allow');
+    assert.equal(bash('git push origin HEAD:claude/x'), 'allow');
+  });
+  it('reads dd operands as paths', () => {
+    assert.equal(bash('printf x | dd of=governance/x.mjs'), 'block');
+    assert.equal(bash('dd if=/dev/zero of=/tmp/x bs=1 count=1'), 'allow');
+  });
+  it('allows only commands from the allowlist (AG-019)', () => {
+    assert.equal(bash('shred -u notes.txt'), 'block');
+    assert.equal(bash('./tools/anything.sh'), 'block');
+    assert.equal(bash("xargs -P 4 -I{} sh -c 'shred {}'"), 'block');
+    for (const c of ['pnpm install', 'mkdir -p apps/api', 'ls | xargs -P 4 -n 1 wc -l', 'timeout 60 pnpm test', 'node scripts/x.mjs', 'python3 -m json.tool a.json', 'npx vitest run']) {
+      assert.equal(bash(c), 'allow', c);
+    }
+  });
+});
+
 describe('isReadOnlyCommand', () => {
   it('treats redirections as writes except to /dev/null', () => {
     assert.equal(isReadOnlyCommand('cat a 2>/dev/null'), true);
