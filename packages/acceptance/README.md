@@ -10,7 +10,8 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
 
 - `src/run.ts` — Cucumber adapter: `checkFeatures` (every generated feature must be valid Gherkin, dry run) and
   `runImplemented` (strict run of the scenarios listed in `implemented.json`; an undefined step fails, SA-004).
-- `src/acceptance.ts` — `pnpm acceptance`: runs both after generation; also part of `pnpm test`.
+- `src/acceptance-command.ts` + `src/acceptance.ts` — `pnpm acceptance`: validates `implemented.json`, runs both after
+  generation and prints the Cucumber summary; also part of `pnpm test`. Step modules must be named `*.steps.ts|mjs`.
 - `implemented.json` — ratchet of scenario ids whose behaviour exists. Add an id when its feature lands;
   never remove one without a reviewed spec change. Step definitions live in `steps/`.
 

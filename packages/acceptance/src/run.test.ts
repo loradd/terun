@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { checkFeatures, createRunner, runImplemented } from './run.ts';
+import { acceptance } from './acceptance-command.ts';
+import { checkFeatures, createRunner, readImplemented, runImplemented } from './run.ts';
 
 const feature = [
   '@capability:demo',
@@ -94,6 +95,64 @@ describe('full flow in one process (as in acceptance.ts)', () => {
     const result = await runner.runImplemented(['XX-001 or not @XX-001']);
     expect(result.success).toBe(false);
     expect(result.output).toMatch(/malformed scenario id/);
+  });
+});
+
+describe('review follow-ups', () => {
+  it('loads only *.steps modules, not helpers that live next to them', async () => {
+    const dirs = fixture(true);
+    writeFileSync(path.join(dirs.support, 'helper.ts'), "throw new Error('helper loaded as step module');\n");
+    const result = await runImplemented({ ...dirs, ids: ['XX-001'] });
+    expect(result.output).not.toMatch(/helper loaded/);
+    expect(result.success).toBe(true);
+  });
+
+  it('finds scenario ids in nested feature folders', async () => {
+    const dirs = fixture(true);
+    mkdirSync(path.join(dirs.features, 'nested'));
+    writeFileSync(
+      path.join(dirs.features, 'nested', 'more.feature'),
+      'Feature: more\n\n  @YY-001 @app\n  Scenario: YY-001 Nested\n    Given a fictional user "E1"\n',
+    );
+    const result = await runImplemented({ ...dirs, ids: ['YY-001'] });
+    expect(result.output).toMatch(/1 scenario \(1 passed\)/);
+  });
+});
+
+describe('readImplemented', () => {
+  it('reads the list of ids', () => {
+    expect(readImplemented('{"scenarios": ["XX-001"]}')).toEqual({ ok: true, ids: ['XX-001'] });
+  });
+
+  it.each([
+    ['{}', /"scenarios" must be an array of strings/],
+    ['{"scenarios": "XX-001"}', /"scenarios" must be an array of strings/],
+    ['{"scenarios": [1]}', /"scenarios" must be an array of strings/],
+    ['not json', /not valid JSON/],
+  ])('explains a malformed file: %s', (text, message) => {
+    const result = readImplemented(text);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(message);
+  });
+});
+
+describe('acceptance command', () => {
+  it('prints the Cucumber summary when implemented scenarios pass', async () => {
+    const dirs = fixture(true);
+    const file = path.join(dirs.support, '..', 'implemented.json');
+    writeFileSync(file, '{"scenarios": ["XX-001"]}');
+    const { code, output } = await acceptance({ ...dirs, implementedFile: file });
+    expect(code).toBe(0);
+    expect(output).toMatch(/1 scenario \(1 passed\)/);
+  });
+
+  it('fails with a clear message when implemented.json is malformed', async () => {
+    const dirs = fixture(true);
+    const file = path.join(dirs.support, '..', 'implemented.json');
+    writeFileSync(file, '{}');
+    const { code, output } = await acceptance({ ...dirs, implementedFile: file });
+    expect(code).toBe(1);
+    expect(output).toMatch(/implemented\.json.*"scenarios" must be an array of strings/);
   });
 });
 

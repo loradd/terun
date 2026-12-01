@@ -12,7 +12,7 @@ import { loadConfiguration, loadSupport, runCucumber } from '@cucumber/cucumber/
 export interface RunInput {
   /** Directory with .feature files. */
   readonly features: string;
-  /** Directory with step definition modules (*.ts, *.mjs). */
+  /** Directory with step definition modules (*.steps.ts, *.steps.mjs). */
   readonly support: string;
 }
 
@@ -42,7 +42,8 @@ function capture() {
 /** Scenario ids declared as tags in the feature files. */
 function knownIds(features: string): Set<string> {
   const ids = new Set<string>();
-  for (const file of readdirSync(features).filter((f) => f.endsWith('.feature'))) {
+  const files = readdirSync(features, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.feature'));
+  for (const file of files) {
     for (const m of readFileSync(path.join(features, file), 'utf8').matchAll(/@([A-Z][A-Z0-9]*-\d{3,})\b/g)) {
       if (m[1]) ids.add(m[1]);
     }
@@ -53,7 +54,7 @@ function knownIds(features: string): Set<string> {
 export async function createRunner(input: RunInput): Promise<Runner> {
   const provided = {
     paths: [`${input.features}/**/*.feature`],
-    import: [`${input.support}/**/*.{mjs,ts}`],
+    import: [`${input.support}/**/*.steps.{mjs,ts}`],
     format: ['summary'],
   };
   const base = { cwd: input.support, env: {} };
@@ -99,6 +100,23 @@ export async function createRunner(input: RunInput): Promise<Runner> {
       return run({ dryRun: false, strict: true, tags: ids.map((id) => `@${id}`).join(' or ') });
     },
   };
+}
+
+export type Implemented = { readonly ok: true; readonly ids: string[] } | { readonly ok: false; readonly error: string };
+
+/** Parses implemented.json; never throws. */
+export function readImplemented(text: string): Implemented {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'not valid JSON' };
+  }
+  const ids = (data as { scenarios?: unknown } | null)?.scenarios;
+  if (!Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) {
+    return { ok: false, error: '"scenarios" must be an array of strings' };
+  }
+  return { ok: true, ids };
 }
 
 export async function checkFeatures(input: RunInput): Promise<RunResult> {

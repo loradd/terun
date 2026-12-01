@@ -71,15 +71,6 @@ Living architecture description: `docs/architecture.md`. This document records t
 - **Alternatives considered:** hand-written `.feature` files (a second source of truth that drifts);
   ADR folder (grows without bound, disconnected from the specs it motivates).
 - **Consequences:** specs must stay precise enough to execute; that precision is the point.
-- **Transition while behaviour is being built (implementation ratchet):** every generated feature must parse
-  with Cucumber on every run, but only scenarios listed in `packages/acceptance/implemented.json` are executed
-  strictly (undefined or failing steps fail the build). An id is added when its behaviour lands; ids are never
-  removed without a reviewed spec change, and unknown or malformed ids fail the run. Consequences:
-  - "every scenario is executed" (`spec-driven-acceptance`) holds fully only for implemented scenarios until a change
-    is complete;
-  - the archive check (SA-007) requires every scenario added or modified by the change to be listed in
-    `implemented.json` and green on main;
-  - "the list only grows" is enforced by the ratchet check of task 3.4.
 
 ### D6 — Pipelines
 - **Decision:** L0 (local and agent hooks, seconds), L1 (every push to a PR/MR branch, < 15 min),
