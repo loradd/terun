@@ -16,12 +16,16 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "check": "pnpm run spec:validate && pnpm run governance:test && pnpm run typecheck && pnpm run test",
+    "mutation": "stryker run governance/mutation/stryker.config.mjs",
+    "mutation:changed": "node governance/mutation/changed.mjs",
     "commit:lint": "commitlint --config governance/commitlint.config.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@fission-ai/openspec": "2.1.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "lefthook": "2.2.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
