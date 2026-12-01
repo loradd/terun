@@ -245,6 +245,90 @@ describe('Review of the D19 guard', () => {
   });
 });
 
+describe('Re-review of the D19 guard', () => {
+  const c = { ...ctx, patterns: [...patterns, '.git/hooks/**', '.git/config', 'package.json'] };
+  const blocks = (list) => list.forEach((cmd) => assert.equal(bash(cmd, c), 'block', cmd));
+  const allows = (list) => list.forEach((cmd) => assert.equal(bash(cmd, c), 'allow', cmd));
+  it('blocks abbreviated long options of the denylist', () => {
+    blocks(['git commit --no-veri -m x', 'git push --no-verif origin feat', 'git push --forc origin feat',
+      'git push --mirr origin', 'git push --al origin']);
+    allows(['git commit --verbose -m x', 'git push --follow-tags origin feat']);
+  });
+  it('protects the root and its ancestors', () => {
+    blocks(['rm -rf ..', 'cd packages && rm -rf ../..', 'rm -rf /', 'rm -rf /repo', 'chmod -R 000 /']);
+    allows(['rm -rf /tmp/build', 'rm -rf ../other-checkout/dist']);
+  });
+  it('resolves globs and braces against the working directory', () => {
+    blocks(['rm -rf *', 'rm -r ./*', 'mv * /tmp', 'chmod -R 000 *', 'rm -rf g*', 'rm -rf governanc?',
+      'rm -rf {governance,x}', 'rm -rf gov{ernance,}', 'cd governance; rm -f *', 'rm .github/workflows/*.yml']);
+    allows(['rm -f *.log', 'rm -rf packages/domain/dist/*', 'rm -rf {dist,coverage}', 'cd docs && rm -f *.tmp']);
+  });
+  it('reads every git checkout operand that names a protected path as a path', () => {
+    blocks(['git checkout CLAUDE.md', 'git checkout governance/protected-paths.json', 'git checkout .',
+      'git checkout --theirs CLAUDE.md', "git checkout -- '*.md'", 'git restore :/governance', 'git restore "*"']);
+    allows(['git checkout main', 'git checkout -b claude/x origin/main', 'git checkout -- docs/a.md']);
+  });
+  it('reads attached credential forms of HTTP clients', () => {
+    blocks(['wget --header="Authorization: token x" https://api.github.com/repos/o/r',
+      'curl --user=me:tok https://api.github.com/user', 'curl -ume:tok https://api.github.com/user',
+      'curl -HAuthorization:x https://api.github.com/user']);
+  });
+});
+
+describe('Review of #73', () => {
+  it('bounds brace expansion and leaves quoted braces alone', () => {
+    const start = Date.now();
+    assert.equal(bash(`rm -rf ${'{aaaaaaaa,bbbbbbbb}'.repeat(21)} governance`), 'block');
+    assert.equal(bash(`rm -rf ${'{a,b}'.repeat(12)}`), 'block'); // above the expansion cap
+    assert.ok(Date.now() - start < 2000);
+    assert.equal(bash('rm -f "gov{ernance,}"'), 'allow'); // bash does not expand quoted braces
+    assert.equal(bash('rm -rf "gov"{ernance,}'), 'block'); // the unquoted part is expanded
+  });
+  it('blocks git pathspec magic in commands that write the work tree', () => {
+    for (const c of ['git restore ":(top)governance"', 'git checkout -- ":!packages"', 'git checkout -- ":^packages"',
+      'git checkout -- ":(exclude)packages"', 'git restore ":(icase)GOVERNANCE"', 'git restore --pathspec-from-file=x']) {
+      assert.equal(bash(c), 'block', c);
+    }
+  });
+  it('allows git commands that only touch the index', () => {
+    for (const c of ['git restore --staged "*.ts"', 'git rm --cached "*.log"', 'git restore -S governance/README.md']) {
+      assert.equal(bash(c), 'allow', c);
+    }
+    assert.equal(bash('git restore --staged --worktree "*"'), 'block');
+    assert.equal(bash('git restore -S -W governance/README.md'), 'block');
+  });
+});
+
+describe('Re-review of #73', () => {
+  it('exempts only index-only git commands whose options are all known', () => {
+    for (const c of ['git restore --staged --work governance', 'git restore --staged --wor governance', 'git restore -S -qW governance',
+      'git restore -S -Wq governance', 'git restore -- governance -S', 'git restore governance -- --staged',
+      'git rm -r -- governance --cached', 'git rm -r governance -- --cached']) {
+      assert.equal(bash(c), 'block', c);
+    }
+    for (const c of ['git restore --staged -q governance/README.md', 'git restore -s HEAD~1 --staged governance', 'git rm -r --cached --ignore-unmatch governance']) {
+      assert.equal(bash(c), 'allow', c);
+    }
+  });
+  it('reads pathspec magic only in commands that write the work tree', () => {
+    for (const c of ["git log -- ':!packages'", "git diff -- ':(exclude)pnpm-lock.yaml'", "git grep foo -- ':(top)*.ts'",
+      "git ls-files ':(glob)**/*.ts'", "git add -- ':!*.log'"]) {
+      assert.equal(bash(c), 'allow', c);
+    }
+  });
+  it('blocks brace words with quoted or escaped brace characters', () => {
+    for (const c of ['rm -rf {"{",governance}', 'rm -rf {governance,"}"}', 'rm -rf {governance,\\}}', 'rm -rf {"a}",governance}']) {
+      assert.equal(bash(c), 'block', c);
+    }
+    assert.equal(bash('rm -f "a,b" {dist,coverage}'), 'allow');
+  });
+  it('bounds brace expansion per command', () => {
+    const start = Date.now();
+    assert.equal(bash(`rm -f ${Array(2000).fill('{a,b}'.repeat(8)).join(' ')}`), 'block');
+    assert.ok(Date.now() - start < 2000);
+  });
+});
+
 describe('AG-021 everything else is allowed', () => {
   it('allows tools in no list, inside or outside packages', () => {
     for (const c of [
