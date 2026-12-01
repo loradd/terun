@@ -11,5 +11,9 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
 Next (still task 1.1): Cucumber runner for `@domain`/`@app`/`@api` with strict undefined steps (SA-004),
 Playwright runner for `@ui`/`@offline` on phone and desktop viewports (SA-005, SA-006).
 
+Known limits (from the independent review of PR #64): step order (THEN before GIVEN) is not checked; when two
+active changes touch the same requirement the last one listed by OpenSpec wins; RENAMED deltas fail loudly until
+supported; one CLI process per spec/change (≈0.2 s each) — watch the pre-commit time as specs grow.
+
 Rules for agents: never edit generated features; change the spec. Step text is the contract: step definitions
 match it exactly.

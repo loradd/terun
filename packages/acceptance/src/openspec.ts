@@ -48,10 +48,17 @@ export function collectScenarios(root: string): Scenario[] {
     const shown = openspec(root, ['show', asString(change['name']), '--type', 'change']) as { deltas?: unknown };
     for (const delta of asArray(shown.deltas)) {
       const capability = asString(delta['spec']);
+      const operation = asString(delta['operation']);
       const requirement = delta['requirement'] as RawRequirement | undefined;
-      if (!requirement) continue;
+      // Fail loudly rather than silently losing scenarios when the CLI output is not what we expect.
+      if (operation === 'RENAMED') {
+        throw new Error(`acceptance: RENAMED deltas are not supported yet (${capability}); extend openspec.ts first.`);
+      }
+      if (!requirement?.name) {
+        throw new Error(`acceptance: unexpected OpenSpec delta without requirement in ${capability} (${operation}).`);
+      }
       const k = key(capability, requirement.name);
-      if (asString(delta['operation']) === 'REMOVED') requirements.delete(k);
+      if (operation === 'REMOVED') requirements.delete(k);
       else requirements.set(k, { capability, requirement });
     }
   }

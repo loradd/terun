@@ -31,6 +31,10 @@ export interface Scenario {
   readonly tags: readonly string[] | null;
   /** Step keywords that are not part of the grammar. */
   readonly unknownKeywords: readonly string[];
+  /** Non-empty lines that are not a step: never dropped silently, reported by validate. */
+  readonly unrecognizedLines: readonly string[];
+  /** Number of TAGS steps (exactly one is allowed). */
+  readonly tagLines: number;
 }
 
 export function parseScenario(
@@ -41,12 +45,19 @@ export function parseScenario(
   const match = ID.exec(source.name.trim());
   const steps: Step[] = [];
   const unknownKeywords: string[] = [];
+  const unrecognizedLines: string[] = [];
   let tags: string[] | null = null;
+  let tagLines = 0;
   for (const line of source.rawText.split('\n')) {
+    if (line.trim() === '') continue;
     const step = STEP.exec(line.trim());
-    if (!step) continue;
+    if (!step) {
+      unrecognizedLines.push(line.trim());
+      continue;
+    }
     const [, word = '', text = ''] = step;
     if (word === 'TAGS') {
+      tagLines++;
       tags = text.split(/\s+/).filter((t) => t.length > 0);
       continue;
     }
@@ -63,6 +74,8 @@ export function parseScenario(
     steps,
     tags,
     unknownKeywords,
+    unrecognizedLines,
+    tagLines,
   };
 }
 
@@ -87,6 +100,10 @@ export function validate(scenarios: readonly Scenario[]): string[] {
       if (unknown.length > 0) {
         errors.push(`${where}: unknown tag(s) ${unknown.join(', ')}; allowed: ${ALLOWED_TAGS.join(', ')}.`);
       }
+    }
+    if (s.tagLines > 1) errors.push(`${where}: more than one TAGS step; use a single TAGS step.`);
+    for (const line of s.unrecognizedLines) {
+      errors.push(`${where}: unrecognized line "${line}"; every line must be "- **KEYWORD** text" with an upper-case keyword.`);
     }
     if (s.unknownKeywords.length > 0) {
       errors.push(`${where}: unknown step keyword(s) ${s.unknownKeywords.join(', ')}; use GIVEN, WHEN, THEN, AND, BUT.`);

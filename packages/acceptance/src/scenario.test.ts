@@ -70,6 +70,25 @@ describe('validate', () => {
     expect(errors[0]).toMatch(/THEN/);
   });
 
+  it('rejects lines it cannot read instead of dropping them silently', () => {
+    const errors = validate([
+      scenario('ER-011 Lowercase', '- **Given** x\n- **WHEN** y\n- **THEN** z\n- **TAGS** @app'),
+    ]);
+    expect(errors[0]).toMatch(/ER-011.*unrecognized line.*Given/);
+  });
+
+  it('rejects continuation lines of a step', () => {
+    const errors = validate([
+      scenario('ER-012 Wrapped', '- **WHEN** a long\n  continued step\n- **THEN** z\n- **TAGS** @app'),
+    ]);
+    expect(errors[0]).toMatch(/unrecognized line.*continued step/);
+  });
+
+  it('rejects more than one TAGS step', () => {
+    const errors = validate([scenario('ER-013 Two tags', '- **WHEN** y\n- **THEN** z\n- **TAGS** @smoke\n- **TAGS** @app')]);
+    expect(errors.join('\n')).toMatch(/ER-013.*more than one TAGS/);
+  });
+
   it('rejects an unknown step keyword', () => {
     const errors = validate([scenario('ER-010 Odd', '- **GIVEN** x\n- **SO** y\n- **THEN** z\n- **TAGS** @app')]);
     expect(errors[0]).toMatch(/SO/);

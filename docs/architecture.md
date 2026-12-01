@@ -84,6 +84,7 @@ packages/
   kernel/                     # pure cross-cutting types: Result, Money, LocalDate, DateRange, errors
   contracts/                  # API and sync contracts (Zod schemas), OpenAPI generation
   contract-tests/             # test suites every adapter of a port must pass
+  acceptance/                 # dev tooling: OpenSpec scenarios → validated Gherkin features → acceptance runners
 apps/api/src/
   modules/<module>/
     application/
