@@ -10,3 +10,6 @@ playwright-report
 test-results
 reports/mutation
 .claude/settings.local.json
+
+# Generated acceptance features (from OpenSpec scenarios)
+packages/acceptance/features/generated/

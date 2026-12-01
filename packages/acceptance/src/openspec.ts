@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Reads scenarios through the OpenSpec CLI (its parser is the source of truth for the spec format).
+// Main specs give the accepted behaviour; active changes add, modify or remove requirements on top.
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { parseScenario, type Scenario } from './scenario.ts';
+
+interface RawScenario {
+  readonly name: string;
+  readonly rawText: string;
+}
+interface RawRequirement {
+  readonly name: string;
+  readonly scenarios?: readonly RawScenario[];
+}
+
+export function openspec(root: string, args: readonly string[]): unknown {
+  const bin = path.join(root, 'node_modules', '.bin', 'openspec');
+  const out = execFileSync(bin, [...args, '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, OPENSPEC_TELEMETRY: '0' },
+  });
+  return JSON.parse(out) as unknown;
+}
+
+const asArray = (v: unknown): readonly Record<string, unknown>[] =>
+  Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/** Collects every scenario of the main specs and of the active changes, keyed by capability and requirement. */
+export function collectScenarios(root: string): Scenario[] {
+  const requirements = new Map<string, { capability: string; requirement: RawRequirement }>();
+  const key = (capability: string, requirement: string) => `${capability}\u0000${requirement}`;
+
+  const specs = openspec(root, ['list', '--specs']) as { specs?: unknown };
+  for (const spec of asArray(specs.specs)) {
+    const id = asString(spec['id']) || asString(spec['name']);
+    const shown = openspec(root, ['show', id, '--type', 'spec']) as { requirements?: unknown };
+    for (const r of asArray(shown.requirements)) {
+      const requirement = r as unknown as RawRequirement;
+      requirements.set(key(id, requirement.name), { capability: id, requirement });
+    }
+  }
+
+  const changes = openspec(root, ['list']) as { changes?: unknown };
+  for (const change of asArray(changes.changes)) {
+    const shown = openspec(root, ['show', asString(change['name']), '--type', 'change']) as { deltas?: unknown };
+    for (const delta of asArray(shown.deltas)) {
+      const capability = asString(delta['spec']);
+      const requirement = delta['requirement'] as RawRequirement | undefined;
+      if (!requirement) continue;
+      const k = key(capability, requirement.name);
+      if (asString(delta['operation']) === 'REMOVED') requirements.delete(k);
+      else requirements.set(k, { capability, requirement });
+    }
+  }
+
+  return [...requirements.values()].flatMap(({ capability, requirement }) =>
+    (requirement.scenarios ?? []).map((s) => parseScenario(capability, requirement.name, s)),
+  );
+}
