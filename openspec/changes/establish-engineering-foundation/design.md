@@ -67,19 +67,25 @@ Living architecture description: `docs/architecture.md`. This document records t
   is the decision log. Scenarios use GIVEN/WHEN/THEN with stable IDs and level tags; a generator turns
   them into Gherkin features run by Cucumber at application level (in-memory adapters) and by
   Playwright for `@ui` scenarios (mobile and desktop viewports, `@offline` with network disabled).
-  Undefined steps fail the build; every scenario must be bound to a test.
+  Every scenario is parsed on every run; scenarios listed as implemented are executed strictly, and their
+  undefined steps fail the build (implementation ratchet, below).
 - **Alternatives considered:** hand-written `.feature` files (a second source of truth that drifts);
   ADR folder (grows without bound, disconnected from the specs it motivates).
 - **Consequences:** specs must stay precise enough to execute; that precision is the point.
-- **Transition while behaviour is being built (implementation ratchet):** every generated feature must parse
-  with Cucumber on every run, but only scenarios listed in `packages/acceptance/implemented.json` are executed
-  strictly (undefined or failing steps fail the build). An id is added when its behaviour lands; ids are never
-  removed without a reviewed spec change, and unknown or malformed ids fail the run. Consequences:
-  - "every scenario is executed" (`spec-driven-acceptance`) holds fully only for implemented scenarios until a change
-    is complete;
-  - the archive check (SA-007) requires every scenario added or modified by the change to be listed in
-    `implemented.json` and green on main;
-  - "the list only grows" is enforced by the ratchet check of task 3.4.
+- **Implementation ratchet** (capability `spec-driven-acceptance`, SA-008..SA-013):
+  - running all scenarios strictly while behaviour does not exist yet would keep main red; instead every generated
+    feature is parsed on every run, and only scenarios listed in `packages/acceptance/implemented.json` are executed
+    strictly; unknown or malformed ids fail the run;
+  - an id means *all* tagged levels of the scenario pass (`@app`, `@api`, `@ui` on phone and desktop, `@offline`):
+    a scenario with `@ui` is listed only once the UI runner and the screen exist; no per-level entries, to keep it simple;
+  - the list only grows (ratchet check, task 3.4); the only exception is a scenario whose requirement is modified or
+    removed by a change in the same pull request: its id is removed there and listed again when the new behaviour
+    passes (a removed scenario simply disappears);
+  - a change is archived only when all its scenarios are listed and green on main (archive check, task 1.3);
+  - in L1/L2 "acceptance" means: parse every feature, run the implemented scenarios strictly (L1: those touched by
+    the pull request; L2: all, in every locale);
+  - ATDD blind spot accepted: a scenario not yet listed is never seen failing in CI; the implementer sees it fail
+    locally by listing it before writing the steps.
 
 ### D6 — Pipelines
 - **Decision:** L0 (local and agent hooks, seconds), L1 (every push to a PR/MR branch, < 15 min),
