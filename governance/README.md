@@ -7,6 +7,7 @@ blocked from changing it locally, and CI requires a code owner for any change.
 |------|---------|
 | `protected-paths.json` | Paths agents cannot modify; unlock variable; denylist location |
 | `agent-guard/core.mjs` | Pure decision logic (protected paths, bypass commands, sensitive terms) |
+| `agent-guard/shell.mjs` | Shell lexer: splits a command into simple commands, words, redirections and heredoc text |
 | `agent-guard/pre-tool-use.mjs` | Claude Code `PreToolUse` hook (exit 2 = blocked) |
 | `agent-guard/stop-check.mjs` | Claude Code `Stop` hook: the agent cannot finish while `pnpm check` fails |
 | `sensitive-scan.mjs` | Scans added diff lines for denylisted terms (L0 staged, L1 against the base branch) |
