@@ -1,0 +1,18 @@
+{
+  "name": "@terun/acceptance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Turns OpenSpec scenarios into executable acceptance tests (ATDD)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "generate": "node src/generate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run && node src/generate.ts --check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}
