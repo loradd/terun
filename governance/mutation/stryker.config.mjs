@@ -19,6 +19,10 @@ export default {
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },
   clearTextReporter: { allowEmojis: false, logTests: false },
+  // Stryker rewrites `tsconfigFile` with the TypeScript JS API, which TypeScript 7 does not ship. Runs start at
+  // the repository root, which has no tsconfig.json (only tsconfig.base.json), so the rewrite is skipped. Adding
+  // a root tsconfig.json requires a decision: a TypeScript 5 dev dependency for Stryker, or inPlace runs.
+  tsconfigFile: 'tsconfig.json',
   incremental: false,
   tempDirName: '.stryker-tmp',
   cleanTempDir: 'always',
