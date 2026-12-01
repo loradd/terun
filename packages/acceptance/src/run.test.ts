@@ -134,6 +134,10 @@ describe('readImplemented', () => {
     expect(readImplemented('{"scenarios": ["XX-001"]}')).toEqual({ ok: true, ids: ['XX-001'] });
   });
 
+  it('accepts an empty list', () => {
+    expect(readImplemented('{"scenarios": []}')).toEqual({ ok: true, ids: [] });
+  });
+
   it.each([
     ['{}', /"scenarios" must be an array of strings/],
     ['{"scenarios": "XX-001"}', /"scenarios" must be an array of strings/],
