@@ -1,6 +1,6 @@
 # L0 git hooks for humans and agents (capability quality-gates, design D8). Protected file.
-# Installed by `pnpm install` (prepare script). Format, lint, typecheck, architecture and unit
-# checks join pre-commit when the workspace that provides them exists (tasks 4.1, 5.x).
+# Installed by `pnpm install` (prepare script). Format, lint and architecture checks join
+# pre-commit when the tools that provide them exist (tasks 5.x, 10.1).
 pre-commit:
   parallel: true
   jobs:
@@ -10,6 +10,10 @@ pre-commit:
         OPENSPEC_TELEMETRY: '0'
     - name: governance-tests
       run: pnpm -s governance:test
+    - name: typecheck
+      run: pnpm -s typecheck
+    - name: unit-tests
+      run: pnpm -s test
     - name: sensitive-terms
       run: node governance/sensitive-scan.mjs --staged
     - name: gitleaks
