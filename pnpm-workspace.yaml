@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply chain (capability supply-chain-security):
+# install a version only once it has been published for at least 7 days (in minutes)
+minimumReleaseAge: 10080
+# run install scripts only for these packages
+onlyBuiltDependencies: []
