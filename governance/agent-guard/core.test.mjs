@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { evaluate, globToRegExp, isReadOnlyCommand, toRepoRelative } from './core.mjs';
+import { evaluate, globToRegExp, toRepoRelative } from './core.mjs';
 
 const root = '/repo';
 const patterns = [
@@ -63,7 +63,9 @@ describe('AG-002 / AG-003 shell commands on protected paths', () => {
     assert.equal(bash('rm -rf governance'), 'block');
     assert.equal(bash('cd governance && touch x'), 'block');
     assert.equal(bash('git checkout -- .claude/settings.json'), 'block');
-    assert.equal(bash('find governance -name "*.mjs" -delete'), 'block');
+    assert.equal(bash('cp /tmp/x .github/workflows/ci.yml'), 'block');
+    assert.equal(bash('git restore governance/README.md'), 'block');
+    assert.equal(bash('printf x | dd of=governance/x.mjs'), 'block');
     assert.equal(bash('cat CLAUDE.md | tee AGENTS.md'), 'block');
   });
   it('allows reads', () => {
@@ -126,19 +128,15 @@ describe('AG-019 text that mentions protected paths', () => {
   it('does not read .github inside githubusercontent', () => {
     assert.equal(bash('curl -sL https://raw.githubusercontent.com/o/r/main/x.sh -o /tmp/x.sh'), 'allow');
   });
-  it('still blocks heredocs written to protected paths or run by interpreters', () => {
+  it('still blocks heredocs written to protected paths or run by a shell', () => {
     assert.equal(bash("cat > governance/x.mjs <<'EOF'\nx\nEOF"), 'block');
     assert.equal(bash("cat <<'EOF' | tee .github/workflows/l1.yml\nx\nEOF"), 'block');
-    assert.equal(bash("python3 - <<'EOF'\nopen('governance/x','w')\nEOF"), 'block');
     assert.equal(bash("bash <<'EOF'\nrm -rf .claude\nEOF"), 'block');
     assert.equal(bash('bash -c "rm CLAUDE.md"'), 'block');
-    assert.equal(bash(`node -e "require('fs').rmSync('governance', {recursive: true})"`), 'block');
     assert.equal(bash('echo "$(rm lefthook.yml)"'), 'block');
   });
-  it('still blocks indirect paths: cd, variables, absolute and globbed paths', () => {
+  it('still blocks indirect paths: cd, absolute and globbed paths', () => {
     assert.equal(bash('cd docs && rm ../governance/README.md'), 'block');
-    assert.equal(bash('F=governance/x.mjs; rm "$F"'), 'block');
-    assert.equal(bash('for f in .github/*; do rm "$f"; done'), 'block');
     assert.equal(bash('cp /tmp/x /repo/.github/workflows/ci.yml'), 'block');
     assert.equal(bash('rm governance/*.mjs'), 'block');
     assert.equal(bash('cat CLAUDE.md > /tmp/copy.md'), 'allow');
@@ -152,21 +150,29 @@ describe('Agents can run read-only governance scripts', () => {
   });
 });
 
-describe('Bypasses per purpose', () => {
+describe('D19 denylist', () => {
   it('reads -f of a later gh api call as a field, not as a force push', () => {
     assert.equal(bash('git push -u origin claude/x && gh api repos/o/r/pulls -f title=x -f head=claude/x'), 'allow');
   });
-  it('keeps git outside its allowlist and force options blocked', () => {
+  it('keeps force options, protected destinations and hook bypasses blocked', () => {
     assert.equal(bash('git push --force-with-lease origin x'), 'block');
     assert.equal(bash('git push origin x -f'), 'block');
     assert.equal(bash('git push origin HEAD:refs/heads/beta'), 'block');
     assert.equal(bash('/usr/bin/git push origin main'), 'block');
     assert.equal(bash('git -c core.hooksPath=/dev/null commit -m x'), 'block');
     assert.equal(bash('git commit -anm x'), 'block');
-    assert.equal(bash('git filter-branch --all'), 'block');
+    assert.equal(bash('git push --mirror origin'), 'block');
+    assert.equal(bash('git push origin --delete main'), 'block');
     assert.equal(bash('env LEFTHOOK=0 git commit -m x'), 'block');
     assert.equal(bash('cat > ~/.claude/settings.json <<EOF\n{}\nEOF'), 'block');
-    assert.equal(bash('node -e "process.env.TERUN_GOVERNANCE_UNLOCK=1"'), 'block');
+    assert.equal(bash('LEFTHOOK_SKIP=pre-commit git commit -m x'), 'block');
+    assert.equal(bash('HUSKY=0 git commit -m x'), 'block');
+    assert.equal(bash('pnpm exec lefthook uninstall'), 'block');
+    assert.equal(bash("bash -c 'git push --force origin x'"), 'block');
+  });
+  it('reads option values as values', () => {
+    assert.equal(bash("git commit -m '-n is not an option here'"), 'allow');
+    assert.equal(bash('git push -o ci.skip=false origin claude/x'), 'allow');
   });
 });
 
@@ -215,42 +221,52 @@ describe('Review findings', () => {
     assert.equal(bash('git push -u origin claude/x'), 'allow');
     assert.equal(bash('git push origin HEAD:claude/x'), 'allow');
   });
-  it('reads package manager commands as writes to the package.json of their directory', () => {
-    const c = { ...ctx, patterns: [...patterns, 'package.json'] };
-    for (const cmd of [
-      'npm pkg set scripts.check=true', 'pnpm pkg set scripts.check=true', 'pnpm pkg delete scripts.check',
-      'npm set-script check true', 'yarn add left-pad', 'pnpm add -D example-lib', 'pnpm add -w example-lib',
-      'pnpm -w remove vitest', 'npm install example-lib', 'cd packages/domain && pnpm add -w example-lib',
-      'pnpm -C . add example-lib',
-    ]) {
+});
+
+describe('Review of the D19 guard', () => {
+  it('resolves git path arguments against -C', () => {
+    assert.equal(bash('git -C governance restore protected-paths.json'), 'block');
+    assert.equal(bash('git -C /repo/governance rm x'), 'block');
+    assert.equal(bash('git -C docs -C ../governance checkout -- x'), 'block');
+    assert.equal(bash('git -C docs restore notes.md'), 'allow');
+  });
+  it('blocks directories that contain protected paths', () => {
+    const c = { ...ctx, patterns: [...patterns, '.git/hooks/**', '.git/config'] };
+    for (const cmd of ['rm -rf .', 'rm -rf .git', 'cp -r x .git/', 'cp /tmp/config .git', 'mv .git /tmp/x', 'git checkout -- .']) {
       assert.equal(bash(cmd, c), 'block', cmd);
     }
-    for (const cmd of [
-      'cd packages/domain && pnpm add -D example-lib', 'cd packages/domain && npm pkg set scripts.test=vitest',
-      'pnpm -C packages/domain add example-lib', 'pnpm --filter @terun/domain add example-lib',
-      'pnpm install', 'pnpm install --frozen-lockfile', 'npm view example-lib time', 'pnpm -s check',
-    ]) {
+    for (const cmd of ['cp /tmp/x .', 'mv /tmp/notes.md .', 'cp x .git', 'rm -rf packages/domain/dist', 'mkdir -p .git-backup']) {
       assert.equal(bash(cmd, c), 'allow', cmd);
     }
   });
-  it('reads dd operands as paths', () => {
-    assert.equal(bash('printf x | dd of=governance/x.mjs'), 'block');
-    assert.equal(bash('dd if=/dev/zero of=/tmp/x bs=1 count=1'), 'allow');
-  });
-  it('allows only commands from the allowlist (AG-019)', () => {
-    assert.equal(bash('shred -u notes.txt'), 'block');
-    assert.equal(bash('./tools/anything.sh'), 'block');
-    assert.equal(bash("xargs -P 4 -I{} sh -c 'shred {}'"), 'block');
-    for (const c of ['pnpm install', 'mkdir -p apps/api', 'ls | xargs -P 4 -n 1 wc -l', 'timeout 60 pnpm test', 'node scripts/x.mjs', 'python3 -m json.tool a.json', 'npx vitest run']) {
-      assert.equal(bash(c), 'allow', c);
-    }
+  it('reads credentials only in HTTP clients', () => {
+    assert.equal(bash('grep -rn api.github.com -u .'), 'allow');
+    assert.equal(bash('http -a x:y https://api.github.com/repos/o/r Authorization:"token x"'), 'block');
   });
 });
 
-describe('isReadOnlyCommand', () => {
-  it('treats redirections as writes except to /dev/null', () => {
-    assert.equal(isReadOnlyCommand('cat a 2>/dev/null'), true);
-    assert.equal(isReadOnlyCommand('cat a > b'), false);
+describe('AG-021 everything else is allowed', () => {
+  it('allows tools in no list, inside or outside packages', () => {
+    for (const c of [
+      'cd packages/domain && cargo build', 'make -C packages/domain', './tools/anything.sh', 'shred -u notes.txt',
+      'pnpm install', 'pnpm add -w example-lib', 'npm pkg set scripts.check=true', 'pnpm -C packages/domain add x',
+      'timeout 60 pnpm test', 'ls | xargs -P 4 -n 1 wc -l', 'npx vitest run', 'git filter-branch --all',
+      'dd if=/dev/zero of=/tmp/x bs=1 count=1',
+    ]) {
+      assert.equal(bash(c), 'allow', c);
+    }
+  });
+  it('allows ordinary agent commands that were false positives', () => {
+    for (const c of [
+      `node -e "const p=require('./package.json'); console.log(p.scripts)"`,
+      "python3 - <<'EOF'\nopen('governance/README.md').read()\nEOF",
+      "cat > docs/notes.md <<'EOF'\nNever edit governance/, .github/ or CLAUDE.md; run git push --force never.\nEOF",
+      'for i in 1 2 3; do git push -u origin claude/x && break; sleep 3; done',
+      'node governance/mutation/changed.mjs origin/main',
+      'grep -rn hooksPath docs',
+    ]) {
+      assert.equal(bash(c), 'allow', c);
+    }
   });
 });
 
