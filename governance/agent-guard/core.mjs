@@ -1,5 +1,6 @@
 // Pure decision logic of the agent guard. No I/O here: everything is passed in.
 // Used by the PreToolUse hook (pre-tool-use.mjs) and covered by core.test.mjs.
+import { parseShell } from './shell.mjs';
 
 const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
@@ -48,45 +49,242 @@ export function isProtectedPath(relPath, patterns) {
   return patterns.some((g) => globToRegExp(g).test(relPath));
 }
 
-/** Literal tokens used to spot protected paths inside shell commands. */
+/** Literal tokens used to spot protected paths inside code or unresolved shell words. */
 export function protectedTokens(patterns) {
   return patterns.map((g) => g.replace(/\/?\*\*.*$/, '').replace(/\*.*$/, '')).filter(Boolean);
 }
 
-const BYPASS_RULES = [
-  [/--no-verify\b/, 'skipping git hooks (--no-verify) is not allowed'],
-  [/\bgit\s+commit\b.*\s-n(\s|$)/, 'skipping git hooks (commit -n) is not allowed'],
-  [/\bgit\s+push\b.*(\s--force(-with-lease|-if-includes)?\b|\s-f(\s|$)|\s\+\S)/, 'force push is not allowed'],
-  [/\bgit\s+push\b.*(\s|:)(main|master)(\s|$)/, 'pushing to main is not allowed; open a pull request'],
-  [/core\.hooksPath|\b(LEFTHOOK|HUSKY)=0\b|\bLEFTHOOK_EXCLUDE=|disableAllHooks/, 'disabling hooks is not allowed'],
-  [/\bgh\s+pr\s+(merge|review)\b|\/pulls\/\d+\/(merge|reviews)\b/, 'merging or reviewing pull requests is reserved to humans'],
+/** True when `text` contains a protected token as a path component (not inside a longer name). */
+function mentionsProtected(text, patterns) {
+  return protectedTokens(patterns).some((t) =>
+    new RegExp(`(^|[^\\w.-])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w.-])`).test(text),
+  );
+}
+
+// ---- Allowlists per purpose -------------------------------------------------------------------
+
+/** Inspection: commands that only read, so they may reference protected paths. */
+const INSPECT = new Set([
+  'cat', 'head', 'tail', 'less', 'more', 'grep', 'rg', 'ls', 'wc', 'diff', 'stat', 'file', 'jq', 'sort', 'uniq',
+  'echo', 'printf', 'true', 'false', 'cut', 'tree', 'readlink', 'realpath', 'basename', 'dirname', 'pwd', 'cd',
+  'pushd', 'popd', 'test', '[', 'which', 'type', 'for', 'select', 'case', 'sha256sum', 'md5sum', 'cmp', 'column',
+]);
+const INSPECT_GIT = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'ls-tree', 'blame', 'add', 'grep',
+  'rev-parse', 'cat-file', 'fetch', 'ls-remote', 'describe', 'shortlog', 'reflog', 'merge-base', 'rev-list',
+  'show-ref', 'for-each-ref', 'name-rev', 'check-ignore', 'range-diff', 'version']);
+/** Repository scripts that only read: tests, checks and the sensitive-terms scan. */
+const INSPECT_SCRIPTS = [
+  /^node --test(\s|$)/,
+  /^node (\.\/)?governance\/sensitive-scan\.mjs(\s|$)/,
+  /^pnpm (-s )?(run )?(check|governance:test|spec:validate)(\s|$)/,
+];
+/** Version control: git subcommands agents may run (push and commit are further restricted). */
+const GIT = new Set([...INSPECT_GIT, 'branch', 'switch', 'checkout', 'restore', 'pull', 'commit', 'push', 'stash',
+  'reset', 'rebase', 'merge', 'cherry-pick', 'revert', 'tag', 'remote', 'config', 'mv', 'rm', 'clean', 'apply',
+  'format-patch', 'worktree', 'init', 'clone', 'symbolic-ref', 'notes', 'help']);
+const PUSH_OPTIONS = /^(-u|--set-upstream|--dry-run|-q|--quiet|-v|--verbose|--porcelain|--(no-)?progress|-[uqv]+)$/;
+const PROTECTED_BRANCHES = new Set(['main', 'master', 'beta', 'stable']);
+/** Options whose value is free text (messages, bodies), never a path. */
+const TEXT_OPTIONS = {
+  git: /^(-m|--message|-[a-zA-Z]*m)$/,
+  gh: /^(-t|--title|-b|--body|-f|-F|--field|--raw-field|-q|--jq|--template|-H|--header)$/,
+};
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
+const INTERPRETERS = new Set(['node', 'python', 'python3', 'perl', 'ruby', 'deno', 'bun', 'tsx', 'php', 'awk']);
+const WRAPPERS = new Set(['sudo', 'nohup', 'time', 'command', 'exec', 'builtin', 'nice', 'xargs', 'env', 'timeout',
+  'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{', '}']);
+/** Legacy patterns, applied only to code run by an interpreter, whose structure is unknown. */
+const CODE_RULES = [
+  [/--no-verify\b|\bgit\b.*\bcommit\b.*\s-n\b/, 'skipping git hooks is not allowed'],
+  [/\bgit\b.*\bpush\b.*(--force|\s-f\b|\s\+\w)/, 'force push is not allowed'],
+  [/core\.hooksPath|disableAllHooks|\b(LEFTHOOK|HUSKY)\b.{0,4}0/, 'disabling hooks is not allowed'],
   [/TERUN_GOVERNANCE_UNLOCK/, 'only a human can unlock governance, when starting the agent session'],
 ];
 
-const READ_ONLY_COMMANDS = new Set([
-  'cat', 'head', 'tail', 'less', 'more', 'grep', 'rg', 'ls', 'wc', 'diff', 'stat', 'file',
-  'jq', 'sort', 'uniq', 'echo', 'printf', 'true', 'cut', 'tree', 'readlink', 'realpath', 'basename', 'dirname',
-]);
-const READ_ONLY_GIT = new Set(['status', 'diff', 'log', 'show', 'ls-files', 'blame', 'add', 'grep', 'rev-parse', 'cat-file']);
+const MERGE = 'merging or reviewing pull requests is reserved to humans';
 
-function isReadOnlySegment(segment) {
-  let s = segment.trim();
-  if (s === '') return true;
-  s = s.replace(/\d?>&\d/g, '').replace(/\d?>\s*\/dev\/null/g, '');
-  if (/>/.test(s)) return false;
-  const words = s.split(/\s+/).filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
-  const [cmd, sub] = words;
-  if (cmd === undefined) return true;
-  if (cmd === 'git') return READ_ONLY_GIT.has(sub ?? '');
-  if (cmd === 'find') return !/\s-(delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b/.test(s);
-  if (cmd === 'sed') return !/\s(-[a-zA-Z]*i|--in-place)\b/.test(s);
-  if (cmd === 'node') return /^node\s+--test(\s|$)/.test(s);
-  if (cmd === 'pnpm') return /^pnpm\s+(-s\s+)?(run\s+)?(check|governance:test|spec:validate)(\s|$)/.test(s);
-  return READ_ONLY_COMMANDS.has(cmd);
+function checkGit(words, block) {
+  let i = 0;
+  while (words[i]?.startsWith('-')) {
+    if (/^-[Cc]$/.test(words[i])) i++;
+    if (/core\.hookspath/i.test(words[i])) return block('disabling hooks is not allowed');
+    i++;
+  }
+  const [sub, ...rest] = words.slice(i);
+  if (sub !== undefined && !GIT.has(sub)) return block(`"git ${sub}" is not in the agents' git allowlist; ask a human to run it.`);
+  const options = [];
+  for (let j = 0; j < rest.length; j++) {
+    options.push(rest[j]);
+    if (sub === 'commit' && TEXT_OPTIONS.git.test(rest[j])) j++;
+  }
+  if (options.includes('--no-verify')) return block('skipping git hooks (--no-verify) is not allowed');
+  if (sub === 'commit' && options.some((o) => /^-[a-zA-Z]*n/.test(o) && !o.startsWith('--'))) {
+    return block('skipping git hooks (commit -n) is not allowed');
+  }
+  if (sub === 'config' && options.some((o) => /core\.hookspath/i.test(o))) return block('disabling hooks is not allowed');
+  if (sub !== 'push') return null;
+  const refspecs = [];
+  for (const o of options) {
+    if (/^(--force|-f$|-[a-z]*f|\+)/.test(o)) return block('force push is not allowed');
+    if (o.startsWith('-') && !PUSH_OPTIONS.test(o)) return block(`git push option "${o}" is not in the allowlist.`);
+    if (!o.startsWith('-')) refspecs.push(o);
+  }
+  for (const r of refspecs.slice(1)) {
+    const dst = r.split(':').pop().replace(/^refs\/heads\//, '');
+    if (PROTECTED_BRANCHES.has(dst)) return block(`pushing to ${dst} is not allowed; open a pull request`);
+  }
+  return null;
 }
 
+function checkGh(words, block) {
+  const [group, sub] = words;
+  if (group === 'pr' && (sub === 'merge' || sub === 'review')) return block(MERGE);
+  if (group !== 'api') return null;
+  let method = null;
+  let hasFields = false;
+  let endpoint = '';
+  let body = '';
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    const inline = /^(-X|--method=)(.+)$/.exec(w);
+    if (inline) method = inline[2];
+    else if (w === '-X' || w === '--method') method = words[++i];
+    else if (/^(-f|-F|--field|--raw-field)$/.test(w)) {
+      hasFields = true;
+      body += ` ${words[++i]}`;
+    } else if (w === '--input') {
+      hasFields = true;
+      i++;
+    }
+    else if (/^(-H|--header|-q|--jq|-t|--template|--hostname|-p|--preview|--cache)$/.test(w)) i++;
+    else if (!w.startsWith('-') && !endpoint) endpoint = w;
+  }
+  method = (method ?? (hasFields ? 'POST' : 'GET')).toUpperCase();
+  if (endpoint === 'graphql') {
+    const merges = /\bmutation\b[\s\S]*\b(mergePullRequest|enablePullRequestAutoMerge|addPullRequestReview|submitPullRequestReview|mergeBranch)\b/;
+    return merges.test(body) ? block(MERGE) : null;
+  }
+  if (method !== 'GET' && /(\/pulls\/\d+\/(merge|reviews|ccr\/auto_merge)|^\/?repos\/[^/]+\/[^/]+\/merges)\b/.test(endpoint)) {
+    return block(MERGE);
+  }
+  return null;
+}
+
+function checkAssignment(name, value, block) {
+  if (name === 'TERUN_GOVERNANCE_UNLOCK') return block('only a human can unlock governance, when starting the agent session');
+  if ((name === 'LEFTHOOK' || name === 'HUSKY') && /^(0|false)$/i.test(value)) return block('disabling hooks is not allowed');
+  if (name === 'LEFTHOOK_EXCLUDE' || name === 'LEFTHOOK_SKIP') return block('disabling hooks is not allowed');
+  return null;
+}
+
+/**
+ * Evaluates a shell command line command by command.
+ * Purposes: inspection (may read protected paths), version control (git allowlist, restricted push and commit),
+ * GitHub (merging and reviewing reserved to humans), anything else (allowed outside protected paths).
+ * Text (commit messages, heredoc bodies, quoted option values) is never read as a path.
+ */
+function evaluateShell(command, ctx, block) {
+  const resolve = (v, cwd) => toRepoRelative(v.startsWith('/') ? v : `${cwd}/${v}`, ctx.root);
+  const touches = (word, cwd) => {
+    if (word.dyn || /[*?[~]/.test(word.v)) return mentionsProtected(word.v, ctx.patterns);
+    const rel = resolve(word.v.replace(/^--?[\w-]+=/, ''), cwd);
+    return isProtectedPath(rel, ctx.patterns) || isProtectedPath(`${rel}/`, ctx.patterns);
+  };
+  let cwd = ctx.root;
+  let cwdProtected = false;
+  let tainted = false;
+  for (const { words: all, redirects, bodies } of parseShell(command)) {
+    let start = 0;
+    const assignments = [];
+    while (start < all.length) {
+      const w = all[start];
+      const assign = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(w.v);
+      if (assign) assignments.push(assign);
+      else if (!WRAPPERS.has(w.v) && !/^-/.test(w.v) && !(all[start - 1]?.v === 'timeout')) break;
+      start++;
+    }
+    const words = all.slice(start);
+    const [path = '', ...args] = words.map((w) => w.v);
+    const cmd = path.split('/').pop();
+    if (['export', 'declare', 'typeset', 'readonly', 'local'].includes(cmd)) {
+      for (const a of args) assignments.push(/^([A-Za-z_][A-Za-z0-9_]*)=?([\s\S]*)$/.exec(a) ?? []);
+    }
+    for (const [, name, value] of assignments) {
+      const r = name && checkAssignment(name, value, block);
+      if (r) return r;
+      if (mentionsProtected(value ?? '', ctx.patterns)) tainted = true;
+    }
+    if (cmd === 'for' && words.some((w) => mentionsProtected(w.v, ctx.patterns))) tainted = true;
+    if (args.includes('uninstall') && words.some((w) => w.v === 'lefthook')) return block('disabling hooks is not allowed');
+
+    const r = (cmd === 'git' && checkGit(args, block)) || (cmd === 'gh' && checkGh(args, block));
+    if (r) return r;
+    const textRe = TEXT_OPTIONS[cmd];
+    const pathWords = words.filter((w, i) => i === 0 || !(textRe && textRe.test(words[i - 1].v)));
+
+    // Code run by an interpreter: inline (-e/-c), heredoc or here-string.
+    const code = bodies.filter(() => SHELLS.has(cmd) || INTERPRETERS.has(cmd));
+    if (SHELLS.has(cmd)) {
+      const inline = cmd === 'eval' ? args.join(' ') : args[args.indexOf('-c') + 1];
+      for (const c of [...code, ...(args.includes('-c') || cmd === 'eval' ? [inline] : [])]) {
+        const nested = evaluateShell(c ?? '', ctx, block);
+        if (nested) return nested;
+      }
+    } else if (INTERPRETERS.has(cmd)) {
+      const flag = args.findIndex((a) => /^(-e|-c|-p|--eval|--print)$/.test(a));
+      if (flag >= 0) code.push(args[flag + 1] ?? '');
+      if (cmd === 'awk') code.push(...args.filter((a) => !a.startsWith('-')).slice(0, 1));
+      for (const c of code) {
+        for (const [re, reason] of CODE_RULES) if (re.test(c)) return block(reason);
+        if (!ctx.unlocked && mentionsProtected(c, ctx.patterns)) {
+          return block('Code run by an interpreter references a protected governance path. Ask a human instead.');
+        }
+      }
+    }
+
+    // Hook settings outside the repository (user level) are never written by agents.
+    const outputs = redirects.filter((x) => /^(>|>>|>\||&>|&>>|<>|>&)$/.test(x.op));
+    const readOnly = isInspection(cmd, args, words);
+    const targets = [...outputs, ...(readOnly ? [] : pathWords.slice(1))];
+    if (targets.some((t) => /\.claude\/settings[\w.]*\.json/.test(t.v) && (t.dyn || resolve(t.v, cwd) === null))) {
+      return block('disabling hooks is not allowed');
+    }
+
+    if (!ctx.unlocked) {
+      const protectedWrite =
+        outputs.some((o) => touches(o, cwd)) ||
+        (!readOnly && (cwdProtected || targets.some((w) => touches(w, cwd) || (w.dyn && tainted))));
+      if (protectedWrite) {
+        return block('The command may modify a protected governance path. Only read-only commands may reference protected paths.');
+      }
+    }
+    if ((cmd === 'cd' || cmd === 'pushd') && words[1]) {
+      cwdProtected ||= touches(words[1], cwd) || (words[1].dyn && tainted);
+      if (!words[1].dyn) cwd = words[1].v.startsWith('/') ? words[1].v : `${cwd}/${words[1].v}`;
+    }
+  }
+  return null;
+}
+
+function isInspection(cmd, args, words) {
+  const line = words.map((w) => w.v).join(' ');
+  if (cmd === 'git') {
+    const sub = args.find((a, i) => !a.startsWith('-') && !/^-[Cc]$/.test(args[i - 1] ?? ''));
+    return INSPECT_GIT.has(sub);
+  }
+  if (cmd === 'find') return !/\s-(delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b/.test(line);
+  if (cmd === 'sed') return !args.some((a) => /^(-[a-zA-Z]*i|--in-place)/.test(a));
+  if (cmd === 'node' || cmd === 'pnpm') return INSPECT_SCRIPTS.some((re) => re.test(line));
+  return INSPECT.has(cmd);
+}
+
+/** True when every command of the line only reads (inspection purpose) and no output is redirected to a file. */
 export function isReadOnlyCommand(command) {
-  return command.split(/\|\||&&|;|\||\n/).every(isReadOnlySegment);
+  return parseShell(command).every(({ words, redirects }) => {
+    const [cmd = '', ...args] = words.map((w) => w.v);
+    const writes = redirects.some((x) => /^(>|>>|>\||&>|&>>|<>|>&)$/.test(x.op) && x.v !== '/dev/null');
+    return !writes && (words.length === 0 || isInspection(cmd, args, words));
+  });
 }
 
 export function findSensitiveTerm(text, terms) {
@@ -134,15 +332,8 @@ export function evaluate(event, ctx) {
 
   if (tool === 'Bash') {
     const command = String(input.command ?? '');
-    for (const [re, reason] of BYPASS_RULES) {
-      if (re.test(command)) return block(reason);
-    }
-    if (!ctx.unlocked) {
-      const tokens = protectedTokens(ctx.patterns);
-      if (tokens.some((t) => command.includes(t)) && !isReadOnlyCommand(command)) {
-        return block('The command may modify a protected governance path. Only read-only commands may reference protected paths.');
-      }
-    }
+    const result = evaluateShell(command, ctx, block);
+    if (result) return result;
     if (findSensitiveTerm(command, ctx.sensitiveTerms)) {
       return block('The command contains a term of the local sensitive-terms denylist (term not shown). The repository is public: use fictional data.');
     }
