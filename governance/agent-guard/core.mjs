@@ -64,10 +64,20 @@ function mentionsProtected(text, patterns) {
 
 // ---- File-changing commands (path protection) ---------------------------------------------------
 
-/** Brace expansion: `gov{ernance,}` → `governance`, `gov`. */
-function expandBraces(v) {
-  const m = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(v);
-  return m ? m[2].split(',').flatMap((x) => expandBraces(`${m[1]}${x}${m[3]}`)) : [v];
+/** Brace expansion: `gov{ernance,}` → `governance`, `gov`; null above `limit` words. */
+function expandBraces(v, limit = 256) {
+  let words = [v];
+  for (;;) {
+    let expanded = false;
+    words = words.flatMap((w) => {
+      const m = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/.exec(w);
+      if (!m) return [w];
+      expanded = true;
+      return m[2].split(',').map((x) => `${m[1]}${x}${m[3]}`);
+    });
+    if (words.length > limit) return null;
+    if (!expanded) return words;
+  }
 }
 
 const operands = (words) => {
@@ -112,9 +122,14 @@ function gitPathTargets(args) {
   }
   const sub = args[i]?.v;
   const rest = args.slice(i + 1);
+  const has = (...o) => rest.some((w) => o.includes(w.v));
+  // Only the index changes: `git restore --staged` without `--worktree`, `git rm --cached`.
+  if ((sub === 'restore' && has('--staged', '-S') && !has('--worktree', '-W')) || (sub === 'rm' && has('--cached'))) return [];
   // Every operand may be a path (`git checkout CLAUDE.md`); branch names resolve to unprotected paths.
   const paths = ['restore', 'rm', 'mv', 'checkout'].includes(sub) ? operands(rest) : [];
-  return tree(paths).map((w) => {
+  // Pathspec magic (`:(top)`, `:!`, `:^`) and pathspec files cannot be resolved: always a protected target.
+  const magic = rest.filter((w) => /^:[(!^]/.test(w.v) || w.v.startsWith('--pathspec-from-file'));
+  return [...tree(paths), ...magic.map((w) => ({ ...w, magic: true }))].map((w) => {
     if (w.v.startsWith(':/')) return { ...w, v: w.v.slice(2), top: true, git: true }; // relative to the root
     return base && !w.v.startsWith('/') ? { ...w, v: `${base.v}/${w.v}`, dyn: w.dyn || base.dyn, git: true } : { ...w, git: true };
   });
@@ -280,9 +295,12 @@ function evaluateShell(command, ctx, block) {
     });
   };
   const touches = (word, cwd) => {
+    if (word.magic) return true;
     if (word.dyn || word.v.startsWith('~')) return mentionsProtected(word.v, ctx.patterns);
     const at = word.top ? ctx.root : cwd;
-    return expandBraces(word.v).some((v) =>
+    const expanded = word.quoted ? [word.v] : expandBraces(word.v);
+    if (expanded === null) return true; // too many words to judge
+    return expanded.some((v) =>
       /[*?[]/.test(v) ? touchesGlob(v, at, Boolean(word.tree), Boolean(word.git)) : touchesPath(v, at, Boolean(word.tree)),
     );
   };

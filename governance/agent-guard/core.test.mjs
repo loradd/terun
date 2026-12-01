@@ -275,6 +275,29 @@ describe('Re-review of the D19 guard', () => {
   });
 });
 
+describe('Review of #73', () => {
+  it('bounds brace expansion and leaves quoted braces alone', () => {
+    const start = Date.now();
+    assert.equal(bash(`rm -rf ${'{aaaaaaaa,bbbbbbbb}'.repeat(21)} governance`), 'block');
+    assert.equal(bash(`rm -rf ${'{a,b}'.repeat(12)}`), 'block'); // above the expansion cap
+    assert.ok(Date.now() - start < 2000);
+    assert.equal(bash('rm -f "gov{ernance,}"'), 'allow'); // bash does not expand quoted braces
+  });
+  it('blocks git pathspec magic in commands that write the work tree', () => {
+    for (const c of ['git restore ":(top)governance"', 'git checkout -- ":!packages"', 'git checkout -- ":^packages"',
+      'git checkout -- ":(exclude)packages"', 'git restore ":(icase)GOVERNANCE"', 'git restore --pathspec-from-file=x']) {
+      assert.equal(bash(c), 'block', c);
+    }
+  });
+  it('allows git commands that only touch the index', () => {
+    for (const c of ['git restore --staged "*.ts"', 'git rm --cached "*.log"', 'git restore -S governance/README.md']) {
+      assert.equal(bash(c), 'allow', c);
+    }
+    assert.equal(bash('git restore --staged --worktree "*"'), 'block');
+    assert.equal(bash('git restore -S -W governance/README.md'), 'block');
+  });
+});
+
 describe('AG-021 everything else is allowed', () => {
   it('allows tools in no list, inside or outside packages', () => {
     for (const c of [

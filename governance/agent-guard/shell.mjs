@@ -8,7 +8,8 @@ const OPERATORS = ['&&', '||', ';;', '|&', ';', '|', '&', '(', ')'];
 const REDIRECTS = ['<<<', '<<-', '&>>', '<<', '>>', '>|', '<>', '&>', '>&', '<&', '<', '>'];
 
 /**
- * @typedef {{v: string, dyn: boolean}} Word  `dyn`: contains an expansion whose value is unknown
+ * @typedef {{v: string, dyn: boolean, quoted?: boolean}} Word  `dyn`: contains an expansion whose value is unknown;
+ *   `quoted`: part of the word was quoted (no brace expansion)
  * @typedef {{words: Word[], redirects: Array<{op: string} & Word>, bodies: string[]}} SimpleCommand
  * @returns {SimpleCommand[]}
  */
@@ -99,9 +100,11 @@ function lex(src, start, nested) {
       let end = src.indexOf("'", i + 1);
       if (end < 0) end = src.length;
       append(src.slice(i + 1, end));
+      word.quoted = true;
       i = end + 1;
     } else if (c === '"') {
       append('');
+      word.quoted = true;
       i++;
       while (i < src.length && src[i] !== '"') {
         if (src[i] === '\\' && '"\\$`\n'.includes(src[i + 1])) {
