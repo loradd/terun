@@ -1,0 +1,18 @@
+{
+  "name": "terun",
+  "private": true,
+  "version": "0.0.0-development",
+  "description": "Mobile-first, offline-first portal for business trips, expense reports, attendance, leave and on-call with hierarchical approvals",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22.12 <23" },
+  "scripts": {
+    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "governance:test": "node --test \"governance/**/*.test.mjs\"",
+    "check": "pnpm run spec:validate && pnpm run governance:test"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.1.1"
+  }
+}

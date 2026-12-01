@@ -1,0 +1,16 @@
+{
+  "$comment": "Paths agents must never modify. Changes to this file require a human (code owner) and an unlocked session.",
+  "protected": [
+    "governance/**",
+    ".claude/**",
+    ".agents/**",
+    ".github/**",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "openspec/config.yaml",
+    "lefthook.yml"
+  ],
+  "unlockEnv": "TERUN_GOVERNANCE_UNLOCK",
+  "sensitiveTermsEnv": "TERUN_SENSITIVE_TERMS_FILE",
+  "sensitiveTermsDefaultFile": ".git/info/sensitive-terms"
+}

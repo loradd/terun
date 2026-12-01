@@ -1,7 +1,12 @@
 node_modules
 dist
-*.db
-*.db-journal
-.env
 coverage
+.env
+.env.*
+!.env.example
+*.db
 dev-dist
+playwright-report
+test-results
+reports/mutation
+.claude/settings.local.json

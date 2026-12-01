@@ -1,18 +1,20 @@
-## Spec / ADR di riferimento
-<!-- es. docs/specs/001-trasferte.md, criteri AC-3, AC-4 -->
+## OpenSpec change
+<!-- e.g. openspec/changes/add-travel-expense-report — tasks 4.1, 4.2; scenarios ER-008..ER-011 -->
 
-## Cosa cambia
-<!-- breve, per un revisore che non ha seguito il lavoro -->
+## What changes
+<!-- short, for a reviewer who did not follow the work -->
 
-## Come verificarlo
-<!-- passi manuali, link a preview, screenshot -->
+## How to verify
+<!-- steps on a phone and on desktop, offline if relevant; preview link; screenshots -->
 
 ## Checklist
-- [ ] Criteri di accettazione coperti da test
-- [ ] `pnpm check` verde in locale
-- [ ] Migrazioni DB: nessuna / incluse e revisionate
-- [ ] Dipendenze nuove: nessuna / elencate e approvate nel piano
-- [ ] Tocca aree sensibili (auth, permessi, template email, CI): no / sì, quali
-- [ ] Documentazione aggiornata
+- [ ] Scenarios covered by acceptance tests, seen failing first
+- [ ] `pnpm check` green locally
+- [ ] Works on phone and offline (or the spec says why not)
+- [ ] No user-facing literal strings; `en` and `it` updated
+- [ ] DB migrations: none / included and reviewed
+- [ ] New dependencies: none / approved in the change design
+- [ ] Sensitive areas (auth, permissions, templates, delivery, CI, governance): no / yes, which
+- [ ] No real personal or company data
 
-## Rischi e rollback
+## Risks and rollback
