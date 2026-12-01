@@ -8,8 +8,14 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
 - `src/generate.ts` — `pnpm generate` writes `features/generated/<capability>.feature` (git-ignored);
   `--check` only validates. Run by `pnpm test`, hence by `pnpm check` and CI.
 
-Next (still task 1.1): Cucumber runner for `@domain`/`@app`/`@api` with strict undefined steps (SA-004),
-Playwright runner for `@ui`/`@offline` on phone and desktop viewports (SA-005, SA-006).
+- `src/run.ts` — Cucumber adapter: `checkFeatures` (every generated feature must be valid Gherkin, dry run) and
+  `runImplemented` (strict run of the scenarios listed in `implemented.json`; an undefined step fails, SA-004).
+- `src/acceptance.ts` — `pnpm acceptance`: runs both after generation; also part of `pnpm test`.
+- `implemented.json` — ratchet of scenario ids whose behaviour exists. Add an id when its feature lands;
+  never remove one without a reviewed spec change. Step definitions live in `steps/`.
+
+Next (still task 1.1): Playwright runner for `@ui`/`@offline` on phone and desktop viewports (SA-005, SA-006),
+once the web app exists.
 
 Known limits (from the independent review of PR #64): step order (THEN before GIVEN) is not checked; when two
 active changes touch the same requirement the last one listed by OpenSpec wins; RENAMED deltas fail loudly until
