@@ -83,6 +83,13 @@ describe('full flow in one process (as in acceptance.ts)', () => {
     expect(result.success).toBe(true);
   });
 
+  it('rejects duplicate ids instead of counting them twice', async () => {
+    const runner = await createRunner(fixture(true));
+    const result = await runner.runImplemented(['XX-001', 'XX-001']);
+    expect(result.success).toBe(false);
+    expect(result.output).toMatch(/duplicate scenario id\(s\): XX-001/);
+  });
+
   it('rejects ids that do not exist in the generated features', async () => {
     const runner = await createRunner(fixture(true));
     const result = await runner.runImplemented(['ZZ-999']);

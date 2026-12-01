@@ -92,6 +92,10 @@ export async function createRunner(input: RunInput): Promise<Runner> {
       if (malformed.length > 0) {
         return { success: false, output: `acceptance: malformed scenario id(s): ${malformed.join(', ')}` };
       }
+      const duplicates = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+      if (duplicates.length > 0) {
+        return { success: false, output: `acceptance: duplicate scenario id(s): ${duplicates.join(', ')}` };
+      }
       const known = knownIds(input.features);
       const unknown = ids.filter((id) => !known.has(id));
       if (unknown.length > 0) {
