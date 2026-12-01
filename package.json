@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22.12 <23"
+    "node": ">=22.18 <23"
   },
   "scripts": {
     "prepare": "lefthook install",
