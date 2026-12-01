@@ -88,3 +88,36 @@ User interface code and templates SHALL reference user-facing text by message ke
 - **WHEN** the lint check runs
 - **THEN** the check fails naming rule "R12"
 - **TAGS** @domain
+
+### Requirement: Deterministic domain
+Domain and application code SHALL obtain time and identifiers only through the clock and identifier ports, and SHALL NOT use ambient time, randomness or environment access.
+
+#### Scenario: AB-011 Ambient time in the domain fails lint
+- **GIVEN** a domain function that reads the current time directly
+- **WHEN** the lint check runs
+- **THEN** it fails asking to use the clock port
+- **TAGS** @domain
+
+### Requirement: Domain types instead of primitives
+Amounts SHALL be modelled with the money type, calendar dates with the local date type and identifiers with branded identifier types; plain numbers or strings for these concepts SHALL fail the build.
+
+#### Scenario: AB-012 Amount as a plain number fails the build
+- **GIVEN** a domain entity with field "amount" typed as a plain number
+- **WHEN** the architecture check runs
+- **THEN** it fails naming the field and the expected money type
+- **TAGS** @domain
+
+### Requirement: Explicit errors and strict typing
+Expected failures SHALL be returned as typed results rather than thrown; type assertions, non-null assertions and unchecked casts SHALL fail lint unless justified by an inline comment reviewed by a code owner.
+
+#### Scenario: AB-013 Thrown business error fails lint
+- **GIVEN** a use case that throws when a report is locked
+- **WHEN** the lint check runs
+- **THEN** it fails asking to return a typed error result
+- **TAGS** @domain
+
+#### Scenario: AB-014 Unjustified cast fails lint
+- **GIVEN** code that casts an API response to a domain type without validation
+- **WHEN** the lint check runs
+- **THEN** it fails naming the cast
+- **TAGS** @domain

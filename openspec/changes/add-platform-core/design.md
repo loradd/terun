@@ -68,6 +68,26 @@ and offline; runtime-configurable translations.
   locale and time zone.
 - **Alternatives considered:** FormatJS (ICU-native, less flexible runtime loading); external TMS (later, as an adapter).
 
+### P8 — Data protection by design
+- **Decision:** a classification annotation on every persisted field (`personal`, `special`, `non-personal`) checked in
+  CI; telemetry redaction driven by the same classification; retention policies per data category run by a scheduled
+  job; self-service export; erasure as anonymization plus restriction for records under legal retention; audit of
+  reads of other people's personal data; device data scoped by authorization and wiped on sign-out or suspension.
+- **Rationale:** expense, travel and working-time data of employees is personal data; the GDPR requires minimization,
+  storage limitation, access rights and accountability.
+- **Open questions:** legal retention periods for expense records and receipts in the target countries; whether a
+  data protection impact assessment is required before production.
+
+### Threat review
+| Threat | Mitigation | Verified by |
+|--------|------------|-------------|
+| Stolen phone exposes data | local data scoped by authorization, wiped on sign-out/suspension; phase 2 encrypted store | OS-006, DP-006 |
+| Stale permissions used offline | server re-authorizes every command | AC-006 |
+| Replayed sync commands | idempotency by command id | OS-003 |
+| Token theft | short-lived access tokens, rotating refresh tokens, PKCE | IA-004 |
+| Privilege escalation via hierarchy edits | admin-only, audited, cycle checks | HI-002, HI-005 |
+| Personal data in logs | classification-driven redaction | SD-004 |
+
 ## Risks / Trade-offs
 - iOS PWAs lack Background Sync and may evict storage → sync on open, warn when unsynced data is old; phase 2 fixes it.
 - Custom sync protocol is code we own → strict contracts, property tests, versioning.

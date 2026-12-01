@@ -29,6 +29,11 @@ build, deep quality gates, automated semantic releases, and rules agents must ru
 - `agent-governance`: what agents must run, what they cannot change, and how humans keep control.
 - `work-tracking`: OpenSpec changes mirrored as GitHub epics, task issues and train milestones.
 - `feature-flags`: unfinished capabilities behind expiring flags, so main can always ride the release train.
+- `development-golden-path`: generators, reference module, per-area agent guidance, generated docs without drift.
+- `security-architecture`: authorization on every use case, boundary validation, no personal data in telemetry, threat reviews.
+- `observability`: structured, correlated telemetry behind a port; health and readiness; client error reporting.
+- `ui-consistency`: design system, every screen state, visual review of UI changes, accessibility lint.
+- `supply-chain-security`: dependency cool-down, blocked install scripts, dependency health review, signed commits.
 - `mobile-development-workflow`: the whole loop doable from a phone (cloud agents, PR previews, phone-readable evidence).
 
 ### Modified Capabilities

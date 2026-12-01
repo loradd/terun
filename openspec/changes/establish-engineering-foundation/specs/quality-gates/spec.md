@@ -92,3 +92,45 @@ Quality thresholds SHALL NOT decrease through a pull request.
 - **THEN** the check fails
 - **AND** the pipeline uses 80% for every other check
 - **TAGS** @app
+
+### Requirement: Test integrity
+Tests SHALL NOT be skipped or focused in committed code, the number of tests per package SHALL NOT decrease without a code owner's approval, and pull requests that change existing assertions together with production code SHALL be flagged for code-owner review.
+
+#### Scenario: QG-012 Skipped test fails the build
+- **GIVEN** a committed test marked as skipped
+- **WHEN** L1 runs
+- **THEN** the test integrity check fails naming the test
+- **TAGS** @app
+
+#### Scenario: QG-013 Weakened assertion is flagged
+- **GIVEN** a pull request changes "expect(total).toBe(30440)" to "expect(total).toBeGreaterThan(0)" and modifies the totals code
+- **WHEN** L1 runs
+- **THEN** the pull request is labelled "assertions-changed" and requires a code owner's approval
+- **TAGS** @app
+
+### Requirement: Small, scoped pull requests
+A pull request SHALL change at most 400 lines excluding generated files and lockfiles, and SHALL touch only paths related to the task it references, unless a code owner approves an exception.
+
+#### Scenario: QG-014 Oversized pull request
+- **GIVEN** a pull request with 950 changed non-generated lines
+- **WHEN** L1 runs
+- **THEN** the size check fails suggesting a split
+- **TAGS** @app
+
+### Requirement: Zero-downtime migrations
+Schema migrations SHALL follow the expand/contract pattern: destructive steps SHALL only remove structures unused by the previous released version.
+
+#### Scenario: QG-015 Column drop still used by the previous release
+- **GIVEN** the previous release reads column "trip.purpose"
+- **WHEN** a migration drops "trip.purpose"
+- **THEN** the migration compatibility check fails
+- **TAGS** @app
+
+### Requirement: License headers
+Every source file SHALL carry an SPDX license header and the repository SHALL pass a REUSE compliance check.
+
+#### Scenario: QG-016 File without header
+- **GIVEN** a new source file without an SPDX header
+- **WHEN** L1 runs
+- **THEN** the license header check fails naming the file
+- **TAGS** @app

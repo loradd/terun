@@ -128,6 +128,8 @@ later `attendance`, `leave`, `on-call`, `reports`.
 | `ExchangeRateProvider` | Currency conversion | Manual entry | ECB rates |
 | `TranslationCatalog` | Bundled + admin-overridden messages | Bundled JSON + Postgres overrides | external TMS |
 | `Clock`, `IdGenerator` | Time, identifiers (UUIDv7) | System | deterministic in tests |
+| `Telemetry` | Structured logs, traces, metrics with redaction | OpenTelemetry | vendor exporters |
+| `FeatureFlags` | Flag evaluation, synced to devices | OpenFeature-compatible, flags in Postgres | hosted flag service |
 | Client `LocalStore` | Offline data on device | IndexedDB (Dexie) | SQLite (Capacitor) |
 | Client `SyncTransport` | Push commands, pull changes | HTTPS | — |
 | Client `FileCapture` | Camera / file picker, compression | Browser media APIs | Capacitor Camera |
@@ -153,9 +155,19 @@ and the real one must pass the same tests. That is what makes an adapter truly r
 | R10 | `packages/contracts` depends only on `zod` and the kernel. |
 | R11 | Naming conventions: `*.port.ts`, `*.usecase.ts`, `*.adapter.ts`, `*.contract.ts`. |
 | R12 | No user-facing string literals in `ui/` or in templates: everything goes through message keys. |
+| R13 | Domain and application never read ambient time, randomness or environment; only `Clock` and `IdGenerator`. |
+| R14 | Money, calendar dates and identifiers use branded domain types, never plain `number`/`string`. |
+| R15 | Expected failures are typed results, not exceptions; no unjustified casts or non-null assertions. |
+| R16 | Every use case declares its permission and is reached only through the authorization policy. |
+| R17 | Every inbound adapter validates input with the shared contracts before calling a use case. |
+| R18 | Every persisted field is classified (`personal`, `special`, `non-personal`); telemetry redacts personal fields. |
+| R19 | UI uses design-system components and tokens only; every screen has loading/empty/error/offline/populated stories. |
+| R20 | Every package and module has its agent guidance file. |
 
-Tools: **dependency-cruiser** (R1–R7, R9, R10), **ArchUnitTS** tests (R8, R11),
-ESLint i18n rules (R12). Rule configuration lives in `governance/`, a protected folder (F/D8).
+Tools: **dependency-cruiser** (R1–R7, R9, R10), **ArchUnitTS** tests (R8, R11, R16–R18, R20),
+ESLint (R12–R15, R19) with the strict type-checked preset and custom rules, Storybook checks (R19).
+Rule configuration lives in `governance/`, a protected folder (F/D8). Generators produce code that satisfies
+every rule by construction (F/D13).
 
 ### 3.5 Identity and authorization
 

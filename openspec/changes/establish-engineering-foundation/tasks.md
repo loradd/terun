@@ -19,7 +19,8 @@
 ## 3. Governance (first, so everything after is guarded)
 - [x] 3.1 Agent guard hooks and stop hook, with tests
 - [ ] 3.2 [human] Guard false positives found: protected-path words inside heredoc or argument text; `.github` inside
-      `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents
+      `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents;
+      reading `pulls/N/reviews` blocked as a review. Move the guard to an allowlist per purpose (AG-019, AG-020)
 - [ ] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
 - [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check
 
@@ -54,6 +55,23 @@
 - [ ] 8.2 Task check → issue close; scenario progress on epics; epic close on archive
 - [ ] 8.3 PR check: implementation PRs reference a task issue
 
-## 9. Close
-- [ ] 9.1 All scenarios green in CI
-- [ ] 9.2 Archive the change
+## 9. Direction for agents
+- [ ] 9.1 Generators for module, use case, port, adapter, screen, acceptance steps
+- [ ] 9.2 Reference module implementing every building block
+- [ ] 9.3 Per-package agent guidance and agent skills for repeatable tasks
+- [ ] 9.4 Generated catalogues (ports, permissions, message keys, flags) with drift check
+
+## 10. Code, security and UI rules
+- [ ] 10.1 ESLint strict type-checked + custom domain rules (determinism, branded types, typed errors, casts)
+- [ ] 10.2 Security architecture checks (declared permissions, policy, boundary validation, redaction)
+- [ ] 10.3 Telemetry port with OpenTelemetry adapter; correlation ids; health and readiness
+- [ ] 10.4 Design system, component catalogue with all screen states, visual regression, axe audits
+- [ ] 10.5 Test integrity, PR size and scope, migration compatibility, SPDX headers and REUSE checks
+
+## 11. Supply chain and agent controls
+- [ ] 11.1 Minimum release age, install-script allowlist, dependency health report, signed commits
+- [ ] 11.2 Maintainer-only agent triggers; independent AI review; monthly agent report
+
+## 12. Close
+- [ ] 12.1 All scenarios green in CI
+- [ ] 12.2 Archive the change

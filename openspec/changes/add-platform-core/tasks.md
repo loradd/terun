@@ -25,6 +25,12 @@
 - [ ] 5.2 Runtime overrides and new locales; admin screen
 - [ ] 5.3 i18n checks in CI (parity, unused keys, literals, pseudo-locale run)
 
-## 6. Close
-- [ ] 6.1 All scenarios green in CI
-- [ ] 6.2 Archive the change
+## 6. Data protection and source availability
+- [ ] 6.1 Field classification and CI check; redaction in telemetry
+- [ ] 6.2 Retention policies and scheduled job
+- [ ] 6.3 Self-service export; erasure with restriction; audited reads
+- [ ] 6.4 About screen with version and source link; license notices; version endpoint
+
+## 7. Close
+- [ ] 7.1 All scenarios green in CI
+- [ ] 7.2 Archive the change

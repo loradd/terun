@@ -220,6 +220,53 @@ Living architecture description: `docs/architecture.md`. This document records t
     flag, used only by a human for rule changes (creating or editing it requires the owner's approval).
 - **Consequences:** previews contain fictional data only (Pages sites are public).
 
+### D13 — Direction for agents: golden path
+- **Decision:** generators (e.g. Plop or Nx-style local generators, behind no runtime dependency) for module, use case,
+  port + in-memory adapter + contract suite, adapter, screen with all states, acceptance steps; a **reference module**
+  implementing every block; a short `AGENTS.md` per package/module (purpose, allowed dependencies, conventions);
+  agent skills for repeatable tasks ("add a port", "add a screen", "add a migration"); generated catalogues (ports,
+  permission matrix, message keys, feature flags) with a drift check.
+- **Rationale:** rules say what is forbidden; generators and examples show the one right way, so agent output is
+  uniform and reviews are fast.
+- **Alternatives considered:** documentation only (agents drift); a framework imposing structure (couples the domain).
+
+### D14 — Coding and security rules as executable checks
+- **Decision:** ESLint `strict-type-checked` plus custom rules: no ambient time/randomness/env in domain and
+  application; money/date/id branded types; typed results instead of thrown business errors; no unjustified casts;
+  design tokens only; accessibility (jsx-a11y). ArchUnitTS checks: every use case declares a permission and is reached
+  through the policy; every inbound adapter validates with contracts; every module has agent guidance. Telemetry
+  redaction driven by data classification. A "Threat review" section is mandatory in the design of changes touching
+  authentication, authorization, personal data, files or external delivery.
+- **Alternatives considered:** code review checklists (not enforceable with agents at scale).
+
+### D15 — Observability behind ports
+- **Decision:** `Telemetry` port (logs, traces, metrics) with an OpenTelemetry adapter; correlation id generated on the
+  device per command and propagated through sync; liveness/readiness endpoints; client error reports queued offline.
+- **Alternatives considered:** vendor SDKs directly (lock-in, violates R7).
+
+### D16 — UI consistency and visual review
+- **Decision:** a design system package (tokens + accessible components); a component catalogue (Storybook) where every
+  screen has loading/empty/error/offline/populated stories on phone and desktop; visual regression against the target
+  branch with human acceptance of differences in the PR (screenshots in the summary comment); axe audits on every story.
+- **Alternatives considered:** e2e screenshots only (slower, less coverage of states).
+
+### D17 — Supply chain
+- **Decision:** pnpm `minimumReleaseAge` (7 days, security fixes excepted by a code owner), install scripts only for an
+  allowlist (`onlyBuiltDependencies`), dependency health report in the PR (license, last release, advisories, OpenSSF
+  score), signed commits required on protected branches (the agent account signs with its own key).
+
+### D18 — Controls on agents beyond the local guard
+- **Decision:**
+  - External content is untrusted: agent workflows start only on maintainer actions; issue and PR text from
+    non-maintainers never becomes an instruction.
+  - Independent AI review (a reviewer agent that did not author the PR) as an advisory check before human review.
+  - Test integrity: no skipped/focused tests, test count ratchet, PRs changing existing assertions together with
+    production code labelled `assertions-changed` and routed to a code owner.
+  - PR size (≤ 400 changed lines excluding generated files) and scope (paths related to the referenced task).
+  - Monthly agent effectiveness report (CI failures before green, review rounds, reverts).
+  - The local guard moves from token heuristics to an allowlist per purpose, fixing the false positives found.
+- **Consequences:** more automation to maintain; in exchange, review effort concentrates on decisions, not hygiene.
+
 ## Risks / Trade-offs
 - Heavy gates slow the first features → mitigated by starting small and caching.
 - Local hook heuristics on shell commands can be bypassed by a determined process → CI and platform rules are authoritative.
