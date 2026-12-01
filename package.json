@@ -10,14 +10,19 @@
     "node": ">=22.12 <23"
   },
   "scripts": {
+    "prepare": "lefthook install",
     "spec:validate": "openspec validate --all --strict --no-interactive",
     "governance:test": "node --test \"governance/**/*.test.mjs\"",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
-    "check": "pnpm run spec:validate && pnpm run governance:test && pnpm run typecheck && pnpm run test"
+    "check": "pnpm run spec:validate && pnpm run governance:test && pnpm run typecheck && pnpm run test",
+    "commit:lint": "commitlint --config governance/commitlint.config.mjs"
   },
   "devDependencies": {
+    "@commitlint/cli": "21.2.4",
+    "@commitlint/config-conventional": "21.2.4",
     "@fission-ai/openspec": "2.1.1",
+    "lefthook": "2.2.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

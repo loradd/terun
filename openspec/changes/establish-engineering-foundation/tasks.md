@@ -18,10 +18,10 @@
 
 ## 3. Governance (first, so everything after is guarded)
 - [x] 3.1 Agent guard hooks and stop hook, with tests
-- [ ] 3.2 [human] Guard false positives found: protected-path words inside heredoc or argument text; `.github` inside
+- [x] 3.2 [human] Guard false positives found: protected-path words inside heredoc or argument text; `.github` inside
       `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents;
       reading `pulls/N/reviews` blocked as a review. Move the guard to an allowlist per purpose (AG-019, AG-020)
-- [ ] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
+- [x] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
 - [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check
 
 ## 4. Skeleton
