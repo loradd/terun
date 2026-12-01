@@ -10,6 +10,9 @@ blocked from changing it locally, and CI requires a code owner for any change.
 | `agent-guard/shell.mjs` | Shell lexer: splits a command into simple commands, words, redirections and heredoc text |
 | `agent-guard/pre-tool-use.mjs` | Claude Code `PreToolUse` hook (exit 2 = blocked) |
 | `agent-guard/stop-check.mjs` | Claude Code `Stop` hook: the agent cannot finish while `pnpm check` fails |
+| `commit-scopes.mjs` | Allowed commit scopes: capability folders under `openspec/` plus `ci`, `deps`, `governance`, `release`, `docs`, `repo` |
+| `commitlint.config.mjs` | Conventional Commits rules for commit messages and PR titles (`pnpm commit:lint`) |
+| `../lefthook.yml` | Git hooks (L0): pre-commit spec validation, governance tests, sensitive terms, gitleaks if installed; commit-msg lint |
 | `sensitive-scan.mjs` | Scans added diff lines for denylisted terms (L0 staged, L1 against the base branch) |
 | `architecture/` | (next) dependency-cruiser and ArchUnitTS rules R1–R12 |
 

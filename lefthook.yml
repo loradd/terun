@@ -1,0 +1,29 @@
+# L0 git hooks for humans and agents (capability quality-gates, design D8). Protected file.
+# Installed by `pnpm install` (prepare script). Format, lint and architecture checks join
+# pre-commit when the tools that provide them exist (tasks 5.x, 10.1).
+pre-commit:
+  parallel: true
+  jobs:
+    - name: spec-validate
+      run: pnpm -s spec:validate
+      env:
+        OPENSPEC_TELEMETRY: '0'
+    - name: governance-tests
+      run: pnpm -s governance:test
+    - name: typecheck
+      run: pnpm -s typecheck
+    - name: unit-tests
+      run: pnpm -s test
+    - name: sensitive-terms
+      run: node governance/sensitive-scan.mjs --staged
+    - name: gitleaks
+      run: >-
+        if command -v gitleaks >/dev/null 2>&1;
+        then gitleaks git --pre-commit --staged --redact --no-banner;
+        else echo "gitleaks is not installed: secret scan skipped";
+        fi
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm -s commit:lint --edit {1}
