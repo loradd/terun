@@ -165,13 +165,13 @@ describe('acceptance command', () => {
     expect(output).toMatch(/implemented\.json.*"scenarios" must be an array of strings/);
   });
 
-  it('reports the empty list without trailing whitespace', async () => {
+  it('reports the passing scenarios without the trailing newline of the Cucumber summary', async () => {
     const dirs = fixture(true);
     const file = path.join(dirs.support, '..', 'implemented.json');
-    writeFileSync(file, '{"scenarios": []}');
+    writeFileSync(file, '{"scenarios": ["XX-001"]}');
     const { code, output } = await acceptance({ ...dirs, implementedFile: file });
     expect(code).toBe(0);
-    expect(output).toMatch(/^acceptance: features parse; 0 implemented scenario\(s\) pass\./);
+    expect(output).toMatch(/^acceptance: features parse; 1 implemented scenario\(s\) pass\.\n/);
     expect(output).toBe(output.trim());
   });
 
