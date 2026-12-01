@@ -39,6 +39,7 @@ Each third-party library SHALL be imported only from the adapter folder register
 - **AND** a UI component imports the persistence library
 - **WHEN** the architecture check runs
 - **THEN** the check fails naming rule "R7" and the library
+- **TAGS** @domain
 
 #### Scenario: AB-005 Unregistered library fails the build
 - **GIVEN** a new third-party library not registered in the governance configuration
