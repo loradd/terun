@@ -27,7 +27,8 @@ build, deep quality gates, automated semantic releases, and rules agents must ru
 - `quality-gates`: the checks each pipeline level runs and the thresholds that block a merge or release.
 - `release-management`: linted Conventional Commits, versions, release notes, alpha/beta/stable release train.
 - `agent-governance`: what agents must run, what they cannot change, and how humans keep control.
-- `work-tracking`: OpenSpec changes mirrored as GitHub epics, task issues and a project board.
+- `work-tracking`: OpenSpec changes mirrored as GitHub epics, task issues and train milestones.
+- `feature-flags`: unfinished capabilities behind expiring flags, so main can always ride the release train.
 - `mobile-development-workflow`: the whole loop doable from a phone (cloud agents, PR previews, phone-readable evidence).
 
 ### Modified Capabilities

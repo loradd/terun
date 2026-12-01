@@ -45,13 +45,15 @@ Exact checks and thresholds: capability `quality-gates`. Everything runs on GitH
   (e.g. `feat(expense-reports): add mileage`) or `ci`, `deps`, `governance`, `release`, `docs`, `repo`.
 - Channels: **alpha** (every green L2 on `main`, auto-deployed) → **beta** (train cut every 2 weeks, human-approved)
   → **stable** (after 7 days on beta without `release-blocker`, human-approved; production deploy approved separately).
+  Only commits that also passed the **nightly** checks can go to beta or stable.
+- Unfinished capabilities live on `main` behind expiring **feature flags**, so the train never waits for a feature.
 - Built once, promoted by image digest. Hotfix: main first, then cherry-pick PR to the channel.
 - Details: capability `release-management`.
 
 ## 2b. Tracking
 
-OpenSpec is the source of truth; GitHub mirrors it: one **epic** issue per change, one **task** sub-issue per task,
-a project board with status, capability and train. Implementation PRs reference their task (`Closes #N`).
+OpenSpec is the source of truth; the repository's GitHub issues mirror it: one **epic** issue per change, one
+**task** sub-issue per task, one **milestone** per release train. Implementation PRs reference their task (`Closes #N`).
 Details: capability `work-tracking`.
 
 ## 2c. Working from a phone

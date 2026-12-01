@@ -5,17 +5,20 @@
 - [ ] 1.2 Write failing acceptance tests for every scenario of this change
 
 ## 2. Repository and platform (human steps marked [human])
-- [ ] 2.1 [human] Choose the license; add `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
-- [ ] 2.2 [human] Create `main` from the approved state and make it the default branch
-- [ ] 2.3 [human] Rulesets without bypass on `main`, `beta`, `stable`; code-owner review; squash only
-- [ ] 2.4 [human] Decide the agent identity on GitHub (dedicated bot recommended)
+- [x] 2.1 License AGPL-3.0-only; `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
+- [ ] 2.2 [human] Create `main` from the working branch and make it the default branch
+- [ ] 2.3 [human] Rulesets without bypass on `main`, `beta`, `stable`: PR required, squash only, required checks,
+      code-owner review, dismiss stale approvals, approval of the most recent push, no force push, no deletion
+- [ ] 2.4 [human] Create the agent GitHub account, add it as collaborator (write), connect it to the Claude account
 - [ ] 2.5 [human] Enable secret scanning push protection, Dependabot alerts, private vulnerability reporting
-- [ ] 2.6 [human] Create the project board and enable its auto-add workflow
+- [ ] 2.6 [human] Extend CODEOWNERS with the owned areas of design D8
 - [ ] 2.7 [human] Create the unlocked cloud environment for governance sessions; add the CI secret for sensitive terms
+- [ ] 2.8 Labels and draft epics for the proposed changes
 
 ## 3. Governance (first, so everything after is guarded)
 - [x] 3.1 Agent guard hooks and stop hook, with tests
-- [ ] 3.2 Guard: ignore protected-path tokens inside heredoc content written to unprotected paths (false positive found)
+- [ ] 3.2 [human] Guard false positives found: protected-path words inside heredoc or argument text; `.github` inside
+      `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents
 - [ ] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
 - [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check
 
@@ -42,6 +45,8 @@
 - [ ] 7.2 semantic-release with alpha/beta/stable channels; image build once, promote by digest; signing, SBOM, provenance
 - [ ] 7.3 Release train workflow (scheduled cut, train issue, approval gate), stable promotion with blocker check
 - [ ] 7.4 Protected environments: alpha (auto), beta, production (human approval)
+- [ ] 7.5 Nightly gate: eligibility from L2 + L3 on the same commit; release-blocker issue on nightly failure
+- [ ] 7.6 Feature flags: port, OpenFeature-compatible adapter, sync to devices, server enforcement, expiry check
 
 ## 8. Work tracking
 - [ ] 8.1 Sync workflow: changes → epics and task sub-issues, idempotent; proposed changes as draft epics

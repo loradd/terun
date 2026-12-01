@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Mirrors approved OpenSpec changes into GitHub issues and a project board, so that epics, tasks, scenarios and releases can be followed from anywhere, including a phone.
+Mirrors approved OpenSpec changes into the repository's GitHub issues and milestones, so that epics, tasks, scenarios and release trains can be followed from anywhere, including a phone.
 
 ## ADDED Requirements
 
@@ -65,10 +65,12 @@ Every pull request of type "feat", "fix", "perf" or "refactor" SHALL reference t
 - **THEN** the check fails asking for "Closes #<task issue>"
 - **TAGS** @app
 
-### Requirement: Project board
-Epic and task issues SHALL appear on the repository's project board with status, epic, capability and release train fields.
+### Requirement: Release trains as milestones
+Each release train SHALL be a milestone; issues closed by pull requests included in a train SHALL be assigned to its milestone, which closes when the train reaches stable.
 
-#### Scenario: WT-009 New task appears on the board
-- **WHEN** a task issue is created by the sync
-- **THEN** it appears on the board in status "Backlog" under its epic
+#### Scenario: WT-009 Closed task joins the train milestone
+- **GIVEN** milestone "Train 0.4" is open
+- **WHEN** a pull request closing task issue "#42" is included in "v0.4.0-beta.1"
+- **THEN** "#42" belongs to milestone "Train 0.4"
+- **AND** the milestone closes when "v0.4.0" is released
 - **TAGS** @app

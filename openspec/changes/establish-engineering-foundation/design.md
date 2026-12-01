@@ -102,6 +102,25 @@ Living architecture description: `docs/architecture.md`. This document records t
   - Released issues and PRs get a comment and a `released:<channel>` label.
   - Future store apps map naturally: alpha → internal testing / TestFlight internal, beta → closed testing /
     TestFlight external, stable → staged production rollout.
+  - **Nightly gate**: only commits that passed both L2 and the nightly L3 suite are eligible for beta and stable;
+    a failing nightly opens a `release-blocker` issue that closes itself when the jobs pass again.
+  - **Feature flags** decouple merge from release (trunk-based development): unfinished capabilities are flagged,
+    on in alpha, off in beta/stable until their change is archived. `FeatureFlags` port, OpenFeature-compatible
+    adapter; flags reach devices through sync, are enforced server-side, and expire (capability `feature-flags`).
+- **References adopted:**
+
+  | Reference | What we take |
+  |-----------|--------------|
+  | Semantic Versioning 2.0, Conventional Commits 1.0 | version semantics, pre-release identifiers, commit grammar |
+  | Rust and Firefox/Chrome release trains | fixed cadence, channels nightly/beta/stable, features ride the next train instead of delaying it |
+  | Trunk-based development + feature toggles (M. Fowler), OpenFeature | short-lived branches, unfinished work behind flags |
+  | Kubernetes release cycle | freeze at the train cut, release-blocker label, release manager role |
+  | Google Play tracks / TestFlight, staged rollouts | channel ↔ store track mapping, progressive rollout for store apps |
+  | Google SRE error budgets | later: block stable promotion when the production error budget is exhausted |
+  | DORA metrics | measure deployment frequency, lead time, change failure rate, time to restore |
+  | SLSA, Sigstore, OpenSSF Scorecard | provenance, keyless signing, supply-chain posture |
+  | Keep a Changelog | human-readable release notes grouped by type and capability |
+
 - **Alternatives considered:** release on every green main straight to stable (no soak time for a business app);
   release-please (one release PR per release; good, but channels and promotion by digest are less natural);
   GitFlow with long-lived develop/release branches (heavier, more merges).
@@ -128,7 +147,25 @@ Living architecture description: `docs/architecture.md`. This document records t
     approve their own PRs). Options: (a) a dedicated bot account or GitHub App with write (not admin) permission
     for agent sessions, so the owner reviews and approves; (b) keep the owner identity, require checks without
     approvals, and rely on the agent guard (merge commands blocked) plus the audit trail ("merged by" is visible).
-    Recommended: (a) as soon as practical.
+    **Decided: (a).** Cloud sessions act with the GitHub account connected to the owner's Claude account, so the
+    agent identity is a dedicated GitHub account connected there, added to the repository as a collaborator with
+    write permission; the owner keeps their own account for reviews, approvals and merges.
+- **Code ownership:** rulesets require code-owner review, dismiss stale approvals on new pushes and require
+  approval of the most recent push. Agents are never code owners. Owned areas (initially all owned by the
+  repository owner; finer owners as the team grows):
+
+  | Area | Paths (indicative) |
+  |------|--------------------|
+  | Rules, agent configuration, pipelines | protected paths of the agent guard, `openspec/config.yaml` |
+  | Database migrations | `apps/api/**/migrations/**` |
+  | Identity and authorization | `packages/domain/authz/**`, `apps/api/src/modules/{org,authz}/**`, `apps/api/src/adapters/out/identity/**` |
+  | Email delivery and templates | `apps/api/src/modules/notifications/**`, `apps/api/src/adapters/out/mail/**` |
+  | Release configuration | release and versioning configuration files |
+  | License and legal | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` |
+  | Everything else | `*` (the owner, as the human gate G3) |
+
+  Note: push rulesets that reject changes to file paths outright are not available for public repositories on the
+  free plan; code-owner review is the mechanism.
 - **Consequences:** changing a rule is a deliberate, human-reviewed PR.
 
 ### D9 — Public repository hygiene
@@ -144,7 +181,11 @@ Living architecture description: `docs/architecture.md`. This document records t
   Pages and public packages are free; limits that matter are concurrency (about 20 concurrent jobs on the free
   plan), job duration (6 h), cache size (10 GB). Larger runners are paid and not needed. Costs outside GitHub:
   production hosting, email provider, domain, AI agent usage.
-- **Open-source hygiene:** license (open question), `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`;
+- **License: AGPL-3.0-only** (decided). Consequences: every deployment must offer users the source of the running
+  version (capability `source-availability` in `add-platform-core`); runtime dependencies must be AGPL-compatible
+  (license allowlist in L1); Zitadel (AGPL) is unaffected as a separate service.
+- **Open-source hygiene:** `LICENSE`, `CONTRIBUTING.md` (contributor terms: DCO sign-off proposed),
+  `SECURITY.md` (private vulnerability reporting), `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1);
   workflows triggered by `pull_request` only (never `pull_request_target` with PR code), minimal `permissions`,
   actions pinned by commit SHA; secrets (e.g. the sensitive-terms denylist) are unavailable to fork PRs, which
   therefore require maintainer review before merge.
@@ -153,9 +194,8 @@ Living architecture description: `docs/architecture.md`. This document records t
 ### D11 — Work tracking mirrors OpenSpec
 - **Decision:** OpenSpec stays the source of truth. A workflow syncs each change to an epic issue and its tasks to
   sub-issues (REST API, `GITHUB_TOKEN`), closes them as tasks are checked, posts scenario progress after L2 and
-  closes the epic on archive. The project board (user-owned Projects v2) auto-adds issues through its built-in
-  workflows, so no extra token is needed. Labels: `epic`, `task`, `capability:<name>`, `status:proposed`,
-  `release-blocker`, `released:<channel>`. Iteration field = release train.
+  closes the epic on archive. Repository issues only (decided): no project board. Release trains are milestones.
+  Labels: `epic`, `task`, `capability:<name>`, `status:proposed`, `release-blocker`, `released:<channel>`.
 - **Alternatives considered:** issues as the source of truth (agents would need two places to update);
   external trackers (Linear, Jira: another tool, not public).
 
@@ -179,9 +219,10 @@ Living architecture description: `docs/architecture.md`. This document records t
 - OpenSpec is young and moves fast → pinned version, upgrades via reviewed PRs.
 
 ## Open Questions
-- License: AGPL-3.0 (modifications offered as a service must be shared), Apache-2.0 or MIT (maximum adoption)?
-- Train cadence and soak period: proposed every 2 weeks, 7 days on beta.
-- Agent identity on GitHub: dedicated bot with write permission (recommended) or owner identity?
-- The repository has no `main` branch yet (the working branch became the default): create `main` from the
-  approved state and make it the default.
+- Contributor terms: DCO sign-off (simple) or a CLA (needed only to keep the option of dual licensing)?
+- Contact for Code of Conduct reports (a dedicated address, not a personal one).
+- The repository has no `main` branch yet; the agent guard rightly blocks agents from creating it:
+  the owner creates `main` from the working branch and makes it the default.
+- Decided: AGPL-3.0-only; train every 2 weeks with 7 days on beta, gated by nightly checks; dedicated agent
+  account; repository issues and milestones for tracking.
 - Production hosting (EU region) — to decide before the first stable release.

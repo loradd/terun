@@ -73,6 +73,28 @@ CI SHALL evaluate pull requests with the rules and thresholds of the target bran
 - **THEN** the pull request cannot be merged
 - **TAGS** @app
 
+### Requirement: Code ownership of sensitive areas
+Changes to owned areas (rules and pipelines, database migrations, authentication and authorization, hierarchy and approvals, email delivery and templates, release configuration, license) SHALL require approval by a human code owner of that area; agents SHALL NOT be code owners, and new pushes SHALL dismiss earlier approvals.
+
+#### Scenario: AG-012 Migration change needs its owner
+- **GIVEN** the database migrations area is owned by "O1"
+- **AND** an agent pull request adds a migration
+- **WHEN** only a non-owner approves it
+- **THEN** the pull request cannot be merged
+- **TAGS** @app
+
+#### Scenario: AG-013 Push after approval requires a new approval
+- **GIVEN** "O1" approved an agent pull request
+- **WHEN** the agent pushes a new commit to it
+- **THEN** the approval is dismissed and the pull request cannot be merged until "O1" approves again
+- **TAGS** @app
+
+#### Scenario: AG-014 Agents act with their own identity
+- **WHEN** an agent session opens a pull request
+- **THEN** the pull request author is the agent account, which has write but not admin permission
+- **AND** a human can review and approve it
+- **TAGS** @app
+
 ### Requirement: No sensitive data in a public repository
 Content written by agents and commits pushed by anyone SHALL NOT contain terms from the sensitive-terms denylist, which is stored outside the repository.
 

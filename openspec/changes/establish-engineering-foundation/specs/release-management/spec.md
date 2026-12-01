@@ -50,12 +50,28 @@ When every L2 check passes on main, the pipeline SHALL publish an alpha pre-rele
 - **THEN** no release is published
 - **TAGS** @app
 
-### Requirement: Release train to beta
-On the train schedule, the latest main commit with a successful L2 SHALL be proposed for promotion to the beta channel; the promotion SHALL happen only after a human approves it.
+### Requirement: Nightly checks gate promotions
+A commit SHALL be eligible for beta or stable only if both L2 and the nightly L3 suite passed on that exact commit; a failing nightly run SHALL open an issue labelled "release-blocker".
 
-#### Scenario: RM-007 Train cut promotes the latest green alpha
+#### Scenario: RM-014 Commit without a green nightly is not a candidate
+- **GIVEN** commit "c2" passed L2 but its nightly L3 run failed the full DAST scan
+- **AND** commit "c1" passed both L2 and L3
+- **WHEN** the train cut runs
+- **THEN** "c1" is proposed as the beta candidate
+- **TAGS** @app
+
+#### Scenario: RM-015 Failing nightly opens a release blocker
+- **WHEN** the nightly L3 run fails on main
+- **THEN** an issue labelled "release-blocker" is opened with the failing jobs and the commit
+- **AND** it is closed automatically when a later nightly run passes the same jobs
+- **TAGS** @app
+
+### Requirement: Release train to beta
+On the train schedule, the latest eligible main commit SHALL be proposed for promotion to the beta channel; the promotion SHALL happen only after a human approves it.
+
+#### Scenario: RM-007 Train cut promotes the latest eligible alpha
 - **GIVEN** the train is scheduled every second Monday
-- **AND** the latest green main commit is released as "v0.4.0-alpha.3"
+- **AND** the latest main commit that passed L2 and L3 is released as "v0.4.0-alpha.3"
 - **WHEN** the train cut runs and a release manager approves it
 - **THEN** pre-release "v0.4.0-beta.1" is published from the same commit
 - **AND** the beta environment runs the same image digest as "v0.4.0-alpha.3"
@@ -73,6 +89,7 @@ A beta SHALL be promoted to stable only after the soak period, with no open issu
 
 #### Scenario: RM-009 Promote beta to stable
 - **GIVEN** "v0.4.0-beta.2" has been on beta for 7 days without release blockers
+- **AND** every nightly L3 run on its commit during those 7 days passed
 - **WHEN** a release manager approves the promotion
 - **THEN** release "v0.4.0" is published from the same commit with the same image digest
 - **AND** the production deploy waits for approval by a production approver

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0-development",
   "description": "Mobile-first, offline-first portal for business trips, expense reports, attendance, leave and on-call with hierarchical approvals",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": { "node": ">=22.12 <23" },

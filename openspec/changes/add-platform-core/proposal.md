@@ -23,6 +23,7 @@ features small and consistent.
 - `access-control`: roles, scoped permissions, delegations, authorization decisions.
 - `offline-sync`: local-first data, command queue, synchronization and conflicts.
 - `localization`: locales, translation catalogs, runtime overrides, locale-aware formatting.
+- `source-availability`: AGPL-3.0 compliance — source link for the running version, license notices.
 
 ### Modified Capabilities
 None.

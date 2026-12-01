@@ -19,3 +19,9 @@ Status: **specification phase**, no application code yet.
 pnpm install
 pnpm check   # validates specs and governance tooling
 ```
+
+## License
+
+[GNU Affero General Public License v3.0 only](LICENSE). If you run a modified version for users over a network,
+you must offer them its source code. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md)
+and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

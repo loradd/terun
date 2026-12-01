@@ -57,6 +57,15 @@ Every push to a branch with an open pull request SHALL run the full L1 suite and
 - **THEN** the check fails naming the advisory
 - **TAGS** @app
 
+### Requirement: AGPL-compatible dependencies
+Every runtime dependency SHALL have a license compatible with AGPL-3.0-only, from an explicit allowlist.
+
+#### Scenario: QG-011 Incompatible license blocks the merge
+- **GIVEN** a pull request adds a runtime dependency licensed "GPL-2.0-only"
+- **WHEN** the license check runs
+- **THEN** the check fails naming the dependency and its license
+- **TAGS** @app
+
 ### Requirement: Main branch checks (L2)
 Every merge to main SHALL run L1 at full scope plus full mutation testing, full end-to-end acceptance in every shipped locale and a pseudo-locale, accessibility, mobile performance budgets, container image scan, SBOM generation, dynamic security scanning, load smoke and migration upgrade tests.
 
