@@ -8,9 +8,17 @@ export function projectRoot() {
   return process.env.CLAUDE_PROJECT_DIR ?? path.resolve(here, '..', '..');
 }
 
+/**
+ * This process's environment without the `GIT_*` variables that git exports to hooks
+ * (GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, ...), so a git child process uses its own `cwd`.
+ */
+export function gitFreeEnv(env = process.env) {
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('GIT_')));
+}
+
 /** The shared git directory: `.git` of the main checkout, also when `root` is a worktree. */
 function gitCommonDir(root) {
-  const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', env: gitFreeEnv() });
   return r.status === 0 ? path.resolve(root, r.stdout.trim()) : path.join(root, '.git');
 }
 
