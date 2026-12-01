@@ -29,7 +29,8 @@ const steps = [
 ].join('\n');
 
 // Inside the package (git-ignored), so that step modules can resolve @cucumber/cucumber.
-const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp');
+// One folder per test file: files run in parallel, so each removes only its own folder.
+const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp', 'run');
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function fixture(withSteps: boolean): { features: string; support: string } {
