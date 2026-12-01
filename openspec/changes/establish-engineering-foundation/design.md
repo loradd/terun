@@ -37,6 +37,18 @@ Living architecture description: `docs/architecture.md`. This document records t
   Kotlin is the best alternative for a JVM-oriented team, at the cost of writing domain rules twice.
 - **Consequences:** contract changes break server and client builds together (intended);
   npm supply chain needs scanning (D7).
+- **Development toolchain** (dev dependencies only, never imported by production code, exact versions, D17):
+  - TypeScript 7 for type checking only; Node ≥ 22.18 runs `.ts` files directly through native type stripping,
+    so sources use erasable syntax only (no enums, namespaces or parameter properties) and no build step;
+  - Vitest for unit tests; Cucumber.js (`@cucumber/cucumber`) runs the generated acceptance features (D5);
+    StrykerJS with its Vitest runner for mutation testing (D6); commitlint and lefthook for commit rules (D7, D8);
+    the OpenSpec CLI for spec validation (D5);
+  - StrykerJS rewrites `tsconfig` files through the TypeScript JS API, which TypeScript 7 does not ship: runs
+    start at the repository root, which has no `tsconfig.json`, so the rewrite is skipped. Adding a root
+    `tsconfig.json` needs a decision (a TypeScript 5 dev dependency for StrykerJS, or in-place runs);
+  - alternatives considered: Jest (slower; native ESM support still behind an experimental flag) instead of Vitest; hand-written step runners
+    instead of Cucumber.js (would re-implement Gherkin parsing and reporting); no maintained alternative to
+    StrykerJS for mutation testing of TypeScript.
 
 ### D2 — Modular monolith, hexagonal
 - **Decision:** one backend deployable and one client app. Pure shared domain in `packages/domain`,
@@ -95,7 +107,7 @@ Living architecture description: `docs/architecture.md`. This document records t
 - **Decision:** L0 (local and agent hooks, seconds), L1 (every push to a PR/MR branch, < 15 min),
   L2 (every merge to main, deep, gates the release), L3 (nightly/weekly). Exact checks and thresholds
   are specified in the `quality-gates` capability. Highlights: incremental mutation testing on L1, full
-  mutation on L2, SAST (Semgrep, CodeQL), dependency and image scanning (osv-scanner, Trivy), SBOM,
+  mutation on L2 (StrykerJS, D1), SAST (Semgrep, CodeQL), dependency and image scanning (osv-scanner, Trivy), SBOM,
   DAST (ZAP), accessibility, Lighthouse on a mobile profile, offline e2e, migration lint, OpenAPI and
   sync-protocol compatibility, license allowlist, secrets scanning.
 - **Consequences:** higher CI cost, mitigated by caching, incremental L1 runs and parallel jobs.
