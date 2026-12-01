@@ -69,32 +69,47 @@ const operands = (words) => {
   const before = end < 0 ? words : words.slice(0, end);
   return [...before.filter((w) => !w.v.startsWith('-')), ...(end < 0 ? [] : words.slice(end + 1))];
 };
-/** The destination of `cp`, `ln`, `install`: `-t DIR`, `--target-directory=DIR`, or the last operand. */
-const destination = (words) => {
+/** Targets whose whole tree is changed: they also count when a protected path lies beneath them. */
+const tree = (words) => words.map((w) => ({ ...w, tree: true }));
+const RECURSIVE = /^(-[a-zA-Z]*[rRa][a-zA-Z]*|--recursive|--archive)$/;
+/** `cp`, `ln`, `install`, `mv`: destination, files created in it, whole destination if recursive, `mv` sources. */
+const copies = (moves) => (words) => {
   const t = words.findIndex((w) => w.v === '-t' || w.v === '--target-directory');
-  if (t >= 0 && words[t + 1]) return [words[t + 1]];
   const long = words.find((w) => w.v.startsWith('--target-directory='));
-  if (long) return [{ ...long, v: long.v.slice('--target-directory='.length) }];
-  return operands(words).slice(-1);
+  let dest = t >= 0 ? words[t + 1] : long ? { ...long, v: long.v.slice('--target-directory='.length) } : undefined;
+  let sources = operands(words).filter((w) => w !== dest);
+  if (!dest) [dest, sources] = [sources.at(-1), sources.slice(0, -1)];
+  if (!dest) return [];
+  const inside = sources.map((s) => ({ ...dest, v: `${dest.v}/${s.v.split('/').filter(Boolean).pop() ?? ''}`, dyn: dest.dyn || s.dyn }));
+  const recursive = words.some((w) => RECURSIVE.test(w.v)) ? tree([dest]) : [];
+  return [dest, ...inside, ...recursive, ...(moves ? tree(sources) : [])];
 };
+const removes = (words) => tree(operands(words));
 /** Commands that change the files named by their operands, and which operands are written. */
 const FILE_COMMANDS = {
-  rm: operands, rmdir: operands, unlink: operands, shred: operands, mv: operands, tee: operands, touch: operands,
-  mkdir: operands, truncate: operands, chmod: operands, chown: operands,
-  cp: destination, ln: destination, install: destination,
+  rm: removes, rmdir: removes, unlink: removes, shred: removes, chmod: removes, chown: removes,
+  tee: operands, touch: operands, mkdir: operands, truncate: operands,
+  cp: copies(false), ln: copies(false), install: copies(false), mv: copies(true),
   sed: (words) => (words.some((w) => /^(-[a-zA-Z]*i|--in-place)/.test(w.v)) ? operands(words) : []),
   dd: (words) => words.filter((w) => w.v.startsWith('of=')).map((w) => ({ ...w, v: w.v.slice(3) })),
 };
-/** `git checkout|restore|rm|mv` overwrite or remove the paths they name. */
+/** `git checkout|restore|rm|mv` overwrite or remove the paths they name, relative to `-C` directories. */
 function gitPathTargets(args) {
   let i = 0;
-  while (i < args.length && args[i].v.startsWith('-')) i += /^-[Cc]$/.test(args[i].v) ? 2 : 1;
+  let base = null;
+  while (i < args.length && args[i].v.startsWith('-')) {
+    if (args[i].v === '-C' && args[i + 1]) {
+      const d = args[i + 1];
+      base = d.v.startsWith('/') || !base ? { ...d } : { ...d, v: `${base.v}/${d.v}`, dyn: base.dyn || d.dyn };
+    }
+    i += /^-[Cc]$/.test(args[i].v) ? 2 : 1;
+  }
   const sub = args[i]?.v;
   const rest = args.slice(i + 1);
-  if (sub === 'restore' || sub === 'rm' || sub === 'mv') return operands(rest);
-  if (sub !== 'checkout') return [];
   const dash = rest.findIndex((w) => w.v === '--');
-  return dash >= 0 ? rest.slice(dash + 1) : operands(rest).slice(1);
+  const checkout = dash >= 0 ? rest.slice(dash + 1) : operands(rest).slice(1);
+  const paths = ['restore', 'rm', 'mv'].includes(sub) ? operands(rest) : sub === 'checkout' ? checkout : [];
+  return tree(paths.map((w) => (base && !w.v.startsWith('/') ? { ...w, v: `${base.v}/${w.v}`, dyn: w.dyn || base.dyn } : w)));
 }
 
 // ---- Denylist (D19) -------------------------------------------------------------------------------
@@ -148,6 +163,7 @@ const ADMIN_ENDPOINT = new RegExp(
     'autolinks|interaction-limits|pages|code-scanning/default-setup|dependabot/secrets|codespaces/secrets)\\b)',
 );
 
+const HTTP_CLIENTS = new Set(['curl', 'wget', 'http', 'https', 'httpie', 'xh', 'xhs']);
 /** Any HTTP client (curl, wget, ...) sending credentials to the GitHub API. */
 function checkHttpCredentials(words, block) {
   const toGitHub = words.some((w) => /api\.github\.com/.test(w));
@@ -220,10 +236,12 @@ const OUTPUT = /^(>|>>|>\||&>|&>>|<>|>&)$/;
  */
 function evaluateShell(command, ctx, block) {
   const resolve = (v, cwd) => toRepoRelative(v.startsWith('/') ? v : `${cwd}/${v}`, ctx.root);
+  const tokens = protectedTokens(ctx.patterns);
   const touches = (word, cwd) => {
     if (word.dyn || /[*?[~]/.test(word.v)) return mentionsProtected(word.v, ctx.patterns);
     const rel = resolve(word.v, cwd);
-    return isProtectedPath(rel, ctx.patterns) || isProtectedPath(`${rel}/`, ctx.patterns);
+    if (isProtectedPath(rel, ctx.patterns) || isProtectedPath(`${rel}/`, ctx.patterns)) return true;
+    return Boolean(word.tree) && rel !== null && (rel === '' || tokens.some((t) => t.startsWith(`${rel}/`)));
   };
   let cwd = ctx.root;
   for (const { words: all, redirects, bodies } of parseShell(command)) {
@@ -250,7 +268,7 @@ function evaluateShell(command, ctx, block) {
     const denied =
       (cmd === 'git' && checkGit(args, block)) ||
       (cmd === 'gh' && checkGh(args, block)) ||
-      (cmd !== 'gh' && checkHttpCredentials(args, block));
+      (HTTP_CLIENTS.has(cmd) && checkHttpCredentials(args, block));
     if (denied) return denied;
 
     // Shell code is judged like the command line itself: `bash -c`, `eval`, heredocs fed to a shell.

@@ -223,6 +223,28 @@ describe('Review findings', () => {
   });
 });
 
+describe('Review of the D19 guard', () => {
+  it('resolves git path arguments against -C', () => {
+    assert.equal(bash('git -C governance restore protected-paths.json'), 'block');
+    assert.equal(bash('git -C /repo/governance rm x'), 'block');
+    assert.equal(bash('git -C docs -C ../governance checkout -- x'), 'block');
+    assert.equal(bash('git -C docs restore notes.md'), 'allow');
+  });
+  it('blocks directories that contain protected paths', () => {
+    const c = { ...ctx, patterns: [...patterns, '.git/hooks/**', '.git/config'] };
+    for (const cmd of ['rm -rf .', 'rm -rf .git', 'cp -r x .git/', 'cp /tmp/config .git', 'mv .git /tmp/x', 'git checkout -- .']) {
+      assert.equal(bash(cmd, c), 'block', cmd);
+    }
+    for (const cmd of ['cp /tmp/x .', 'mv /tmp/notes.md .', 'cp x .git', 'rm -rf packages/domain/dist', 'mkdir -p .git-backup']) {
+      assert.equal(bash(cmd, c), 'allow', cmd);
+    }
+  });
+  it('reads credentials only in HTTP clients', () => {
+    assert.equal(bash('grep -rn api.github.com -u .'), 'allow');
+    assert.equal(bash('http -a x:y https://api.github.com/repos/o/r Authorization:"token x"'), 'block');
+  });
+});
+
 describe('AG-021 everything else is allowed', () => {
   it('allows tools in no list, inside or outside packages', () => {
     for (const c of [

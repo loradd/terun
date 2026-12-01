@@ -32,11 +32,11 @@ The guarantees are server-side: required checks without bypass, CI with the targ
 
 | Rule | Blocked |
 |------|---------|
-| Protected paths (unless unlocked) | Write/Edit of a protected path; shell redirections into one; file-changing commands targeting one: `rm`, `rmdir`, `unlink`, `shred`, `mv`, `cp`/`ln`/`install` (destination), `tee`, `touch`, `mkdir`, `truncate`, `chmod`, `chown`, `sed -i`, `dd of=`, `git checkout|restore|rm|mv` paths |
+| Protected paths (unless unlocked) | Write/Edit of a protected path; shell redirections into one; file-changing commands targeting one: `rm`, `rmdir`, `unlink`, `shred`, `chmod`, `chown` and `git checkout|restore|rm|mv` (also a directory containing one, e.g. `rm -rf .`; git paths relative to `-C`), `mv` (sources and destination), `cp`/`ln`/`install` (destination, files created inside it, whole destination when recursive), `tee`, `touch`, `mkdir`, `truncate`, `sed -i`, `dd of=` |
 | Hooks | `--no-verify`, `git commit -n`, `core.hooksPath` (`git -c`, `git config`), `LEFTHOOK=0|false`, `LEFTHOOK_SKIP`, `LEFTHOOK_EXCLUDE`, `HUSKY=0`, `lefthook uninstall`, writing Claude Code settings outside the repository |
 | Unlock | setting `TERUN_GOVERNANCE_UNLOCK` (only a human starts an unlocked session) |
 | Push | force (`--force*`, `-f`, `+refspec`), `--all`/`--mirror`, no explicit destination, destination `main`, `master`, `beta`, `stable` |
-| GitHub | `gh pr merge|review`; `gh ruleset|secret|variable` changes; `gh repo edit|delete|rename|archive|unarchive|deploy-key`; `gh auth` other than `status`; non-GET `gh api` calls on merges, reviews, auto-merge, repository settings, branch protection, rulesets, collaborators, environments, hooks, Actions permissions, secrets; GraphQL mutations that merge, review or change protections; any HTTP client sending credentials to `api.github.com` |
+| GitHub | `gh pr merge|review`; `gh ruleset|secret|variable` changes; `gh repo edit|delete|rename|archive|unarchive|deploy-key`; `gh auth` other than `status`; non-GET `gh api` calls on merges, reviews, auto-merge, repository settings, branch protection, rulesets, collaborators, environments, hooks, Actions permissions, secrets; GraphQL mutations that merge, review or change protections; HTTP clients (`curl`, `wget`, `http`, `xh`) sending credentials to `api.github.com` |
 | Sensitive terms | written content or commands containing a denylisted term (term not shown) |
 
 The shell lexer (`agent-guard/shell.mjs`) splits a command line into simple commands (also inside `$(...)`, `bash -c`,
@@ -46,8 +46,6 @@ interpreters (`node -e`, `python3 - <<EOF`) may mention protected paths. The sto
 `pnpm check` fails (one retry, then the failure is reported).
 
 ## Limits
-Accepted by design (D19): a local check of command text is not a security boundary. Known gaps: paths built from
-variables (`F=governance/x; rm "$F"`), scripts written to an unprotected file and then run, interpreters and tools
-that write files on their own (`node -e`, package managers writing the root `package.json`, formatters, `find -delete`),
-and git worktrees, whose hooks live outside the worktree. Changes made by any of these routes still appear in the
-pull request diff, where code owners and CI with the target branch's rules apply.
+Accepted by design (D19): a local check of command text is not a security boundary.
+Known gaps: paths built from variables (`F=governance/x; rm "$F"`), scripts written to an unprotected file and then run, interpreters and tools that write files on their own (`node -e`, `perl -i`/`-pi`, `rsync`, `git clean`, `find -delete`, formatters writing in place such as `prettier --write`, package managers writing the root `package.json`), GitHub calls whose content the guard cannot read (`gh api graphql -F query=@file`, `gh api --input file`), and git worktrees, whose hooks live outside the worktree.
+Changes made by any of these routes still appear in the pull request diff, where code owners and CI with the target branch's rules apply.
