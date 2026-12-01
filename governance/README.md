@@ -14,6 +14,7 @@ blocked from changing it locally, and CI requires a code owner for any change.
 | `commitlint.config.mjs` | Conventional Commits rules for commit messages and PR titles (`pnpm commit:lint`) |
 | `../lefthook.yml` | Git hooks (L0): pre-commit spec validation, governance tests, sensitive terms, gitleaks if installed; commit-msg lint |
 | `sensitive-scan.mjs` | Scans added diff lines for denylisted terms (L0 staged, L1 against the base branch) |
+| `mutation/` | StrykerJS (vitest runner) over every workspace package's `src/` (tests excluded); break threshold 80%. `pnpm mutation` (full: L2/L3 nightly), `pnpm mutation:changed [base]` (only source files changed against `base`, default `origin/main`: L1) |
 | `architecture/` | (next) dependency-cruiser and ArchUnitTS rules R1–R12 |
 
 ## Changing a rule (humans only)
