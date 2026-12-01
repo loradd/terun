@@ -5,8 +5,8 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
 - `src/scenario.ts` — pure: parse a scenario, validate the rules (stable unique id per capability, known
   step keywords, GIVEN/WHEN + THEN, a TAGS step with known levels), render Gherkin.
 - `src/openspec.ts` — reads main specs and active changes through the OpenSpec CLI (its parser is the source of truth).
-- `src/generate.ts` — `pnpm generate` writes `features/generated/<capability>.feature` (git-ignored);
-  `--check` only validates. Run by `pnpm test`, hence by `pnpm check` and CI.
+- `src/generate-command.ts` + `src/generate.ts` — `pnpm generate` writes `features/generated/<capability>.feature`
+  (git-ignored); `--check` only validates. Run by `pnpm test`, hence by `pnpm check` and CI.
 
 - `src/run.ts` — Cucumber adapter: `checkFeatures` (every generated feature must be valid Gherkin, dry run) and
   `runImplemented` (strict run of the scenarios listed in `implemented.json`; an undefined step fails, SA-004).
