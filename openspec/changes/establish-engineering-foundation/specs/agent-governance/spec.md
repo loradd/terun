@@ -141,8 +141,25 @@ The pipeline SHALL record per pull request whether its author is an agent, the n
 - **THEN** an issue summarizes agent pull requests, average CI failures before green, review rounds and reverts
 - **TAGS** @app
 
-### Requirement: Allowlist-based command guard
-The local guard SHALL allow agents only commands from an explicit allowlist per purpose, and SHALL NOT block read-only operations or text that merely mentions protected paths.
+### Requirement: Minimal local guard
+The local guard SHALL only prevent accidents: writes to protected paths by file tools, shell redirections or a fixed list of file-changing commands, and a fixed list of dangerous commands. It SHALL NOT block read-only operations, unknown commands outside protected paths, or text that merely mentions protected paths. It is not a security boundary.
+
+#### Scenario: AG-023 Changing repository protections is blocked locally
+- **WHEN** the agent calls the GitHub API to delete a ruleset of the repository
+- **THEN** the guard blocks it while agents act with administrator credentials
+- **TAGS** @app
+
+#### Scenario: AG-021 Unknown command outside protected paths is allowed
+- **WHEN** the agent runs a build tool that is not in any list, inside "packages/domain"
+- **THEN** the guard allows it
+- **TAGS** @app
+
+#### Scenario: AG-022 Indirect changes are caught on the server
+- **GIVEN** an agent ran a script that modified "governance/protected-paths.json" without the guard noticing
+- **WHEN** the agent opens a pull request with that change
+- **THEN** the pull request cannot be merged without the approval of the rules' code owner
+- **AND** CI evaluates it with the rules of the target branch
+- **TAGS** @app
 
 #### Scenario: AG-019 Mentioning a protected path in text is allowed
 - **WHEN** the agent writes a commit message that mentions a protected path while committing other files

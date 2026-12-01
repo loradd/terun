@@ -264,12 +264,36 @@ Living architecture description: `docs/architecture.md`. This document records t
     production code labelled `assertions-changed` and routed to a code owner.
   - PR size (≤ 400 changed lines excluding generated files) and scope (paths related to the referenced task).
   - Monthly agent effectiveness report (CI failures before green, review rounds, reverts).
-  - The local guard moves from token heuristics to an allowlist per purpose, fixing the false positives found.
+  - The local guard is kept **minimal** (D19).
 - **Consequences:** more automation to maintain; in exchange, review effort concentrates on decisions, not hygiene.
+
+### D19 — Minimal local guard, guarantees on the server
+- **Context:** the guard evolved into a shell lexer plus a per-purpose command allowlist with GitHub API, interpreter
+  and package-manager analysis (~600 lines, 50+ tests). In practice it produced 7 false positives that blocked
+  legitimate work, and one bug that blocked every commit of every agent. It still cannot stop a script written to an
+  unprotected file and then executed, or paths built from variables: a local check of command text is not a
+  security boundary.
+- **Decision:** the local guard only prevents accidents and well-meant shortcuts:
+  - file tools (Write/Edit) cannot write protected paths;
+  - shell redirections and a fixed list of file-changing commands (`rm`, `mv`, `cp`, `tee`, `sed -i`, `dd`, `ln`,
+    `install`, `truncate`, `chmod`, `git checkout|restore -- <path>`) cannot target protected paths;
+  - a fixed denylist: skipping hooks, force push, push to protected branches, `gh pr merge|review`, non-GET GitHub API
+    calls on merges, reviews, repository settings, protections, rulesets, secrets and collaborators (kept while agents
+    act with admin credentials, since the server cannot stop an admin from removing its own protections);
+  - the stop hook running `pnpm check`;
+  - everything else is allowed. The shell lexer stays only if it keeps the code simpler than regular expressions;
+    the per-purpose allowlist, interpreter code scanning and package-manager semantics are removed.
+- **Guarantees** come from the server: required status checks without bypass, CI evaluating rules from the target
+  branch (task 3.4), code-owner review of protected paths with agents acting through their own write-only account
+  (task 2.4). Changes made by any indirect route still appear in the pull request diff.
+- **Alternatives considered:** keep extending the allowlist (endless chase, rising false positives); remove the local
+  guard entirely (loses cheap protection against accidents, and against admin-credential misuse until the bot exists).
+- **Consequences:** fewer false positives and less code to maintain; residual local bypasses are accepted and
+  documented; priority moves to tasks 2.3, 2.4 and 3.4.
 
 ## Risks / Trade-offs
 - Heavy gates slow the first features → mitigated by starting small and caching.
-- Local hook heuristics on shell commands can be bypassed by a determined process → CI and platform rules are authoritative.
+- Local hook heuristics on shell commands can be bypassed by a determined process → accepted by design (D19); CI and platform rules are authoritative.
 - OpenSpec is young and moves fast → pinned version, upgrades via reviewed PRs.
 
 ## Open Questions

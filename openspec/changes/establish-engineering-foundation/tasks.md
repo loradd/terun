@@ -22,7 +22,10 @@
       `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents;
       reading `pulls/N/reviews` blocked as a review. Move the guard to an allowlist per purpose (AG-019, AG-020)
 - [x] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
-- [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check
+- [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check (priority, design D19)
+- [ ] 3.5 [human-unlocked] Simplify the local guard to the minimal scope of design D19 (AG-021, AG-022): keep path
+      protection, write commands, denylist, stop hook; remove the per-purpose allowlist, interpreter code scanning and
+      package-manager semantics; keep the tests of what remains
 
 ## 4. Skeleton
 - [ ] 4.1 pnpm workspaces, TypeScript base config, `pnpm check`
