@@ -42,6 +42,7 @@ it may not mention protected paths or bypasses.
 Local hooks stop accidents and well-meant shortcuts; a determined process could evade them. Known gaps:
 - paths built from variables or partial globs (`p=gover; touch ${p}nance/x`, `rm gov*/x`);
 - scripts written to an unprotected file and then run (`bash x.sh`, `node x.mjs`), and allowlisted tools that write
-  protected files on their own (`git config`, `pnpm add` at the root, formatters run on the whole repository);
+  protected files on their own (`git config`, formatters run on the whole repository); package managers are
+  read as writing the `package.json` of their directory (`pkg set`, `add`, `remove`, `-w`, `-C`);
 - git worktrees: their hooks live in the common git directory, outside the worktree, so they are not protected paths
   there. The guarantees are server-side: CI with target-branch rules, code owners, protected `main`.

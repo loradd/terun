@@ -215,6 +215,24 @@ describe('Review findings', () => {
     assert.equal(bash('git push -u origin claude/x'), 'allow');
     assert.equal(bash('git push origin HEAD:claude/x'), 'allow');
   });
+  it('reads package manager commands as writes to the package.json of their directory', () => {
+    const c = { ...ctx, patterns: [...patterns, 'package.json'] };
+    for (const cmd of [
+      'npm pkg set scripts.check=true', 'pnpm pkg set scripts.check=true', 'pnpm pkg delete scripts.check',
+      'npm set-script check true', 'yarn add left-pad', 'pnpm add -D example-lib', 'pnpm add -w example-lib',
+      'pnpm -w remove vitest', 'npm install example-lib', 'cd packages/domain && pnpm add -w example-lib',
+      'pnpm -C . add example-lib',
+    ]) {
+      assert.equal(bash(cmd, c), 'block', cmd);
+    }
+    for (const cmd of [
+      'cd packages/domain && pnpm add -D example-lib', 'cd packages/domain && npm pkg set scripts.test=vitest',
+      'pnpm -C packages/domain add example-lib', 'pnpm --filter @terun/domain add example-lib',
+      'pnpm install', 'pnpm install --frozen-lockfile', 'npm view example-lib time', 'pnpm -s check',
+    ]) {
+      assert.equal(bash(cmd, c), 'allow', cmd);
+    }
+  });
   it('reads dd operands as paths', () => {
     assert.equal(bash('printf x | dd of=governance/x.mjs'), 'block');
     assert.equal(bash('dd if=/dev/zero of=/tmp/x bs=1 count=1'), 'allow');

@@ -213,6 +213,28 @@ function checkGh(words, block) {
   return null;
 }
 
+/**
+ * Package managers rewrite a package.json without naming it: returns the directory whose package.json the command
+ * writes (`null` when it writes none or the target is a filtered workspace package, which is never the root).
+ */
+function packageManifestDir(cmd, args, cwd, root) {
+  if (!['npm', 'pnpm', 'yarn'].includes(cmd) || args.some((a) => /^(--filter|-F)$/.test(a))) return null;
+  let dir = cwd;
+  const positional = [];
+  for (let i = 0; i < args.length; i++) {
+    if (/^(-C|--dir|--prefix)$/.test(args[i])) dir = args[++i]?.startsWith('/') ? args[i] : `${cwd}/${args[i]}`;
+    else if (/^(-w|--workspace-root)$/.test(args[i])) dir = root;
+    else if (!args[i].startsWith('-')) positional.push(args[i]);
+  }
+  const [sub, ...rest] = positional;
+  const writes =
+    (sub === 'pkg' && ['set', 'delete'].includes(rest[0])) ||
+    sub === 'set-script' ||
+    ['add', 'remove', 'rm', 'uninstall', 'un', 'update', 'up', 'upgrade'].includes(sub) ||
+    (['install', 'i'].includes(sub) && rest.length > 0);
+  return writes ? dir : null;
+}
+
 function checkAssignment(name, value, block) {
   if (name === 'TERUN_GOVERNANCE_UNLOCK') return block('only a human can unlock governance, when starting the agent session');
   if ((name === 'LEFTHOOK' || name === 'HUSKY') && /^(0|false)$/i.test(value)) return block('disabling hooks is not allowed');
@@ -294,7 +316,9 @@ function evaluateShell(command, ctx, block) {
     // Hook settings outside the repository (user level) are never written by agents.
     const outputs = redirects.filter((x) => /^(>|>>|>\||&>|&>>|<>|>&)$/.test(x.op));
     const readOnly = isInspection(cmd, args, words);
-    const targets = [...outputs, ...(readOnly ? [] : pathWords.slice(1))];
+    const manifestDir = packageManifestDir(cmd, args, cwd, ctx.root);
+    const manifest = manifestDir === null ? [] : [{ v: `${manifestDir}/package.json`, dyn: false }];
+    const targets = [...outputs, ...(readOnly ? [] : pathWords.slice(1)), ...manifest];
     if (targets.some((t) => /\.claude\/settings[\w.]*\.json/.test(t.v) && (t.dyn || resolve(t.v, cwd) === null))) {
       return block('disabling hooks is not allowed');
     }
