@@ -50,32 +50,33 @@ Every scenario listed as implemented SHALL be executed at each level it is tagge
 - **TAGS** @app
 
 #### Scenario: SA-010 Unknown or malformed implemented id fails the build
-- **GIVEN** the implemented list contains "ZZ-999", which no scenario uses
+- **GIVEN** the implemented list contains "ZZ-999", which no scenario uses, and the malformed entry "er-1"
 - **WHEN** the acceptance tests run
-- **THEN** the run fails naming "ZZ-999"
+- **THEN** the run fails naming "ZZ-999" and "er-1"
 - **TAGS** @app
 
 #### Scenario: SA-004 Scenario without step definitions fails the build
-- **GIVEN** a scenario whose step "the report status is \"submitted\"" has no step definition
+- **GIVEN** a scenario listed as implemented
+- **AND** its step "the report status is \"submitted\"" has no step definition
 - **WHEN** the acceptance tests run
 - **THEN** the run fails reporting the undefined step and the scenario identifier
 - **TAGS** @app
 
 #### Scenario: SA-005 UI scenario runs on phone and desktop
-- **GIVEN** a scenario tagged "@ui"
+- **GIVEN** a scenario tagged "@ui" and listed as implemented
 - **WHEN** the acceptance tests run
 - **THEN** the scenario is executed on a phone viewport
 - **AND** the scenario is executed on a desktop viewport
 - **TAGS** @app
 
 #### Scenario: SA-006 Offline scenario runs without network
-- **GIVEN** a scenario tagged "@ui" and "@offline"
+- **GIVEN** a scenario tagged "@ui" and "@offline" and listed as implemented
 - **WHEN** the acceptance tests run
 - **THEN** the scenario is also executed with the network disabled until its last WHEN step
 - **TAGS** @app
 
 ### Requirement: The implemented list only grows
-An id SHALL NOT be removed from the implemented list, except for scenarios whose requirement is modified or removed by a change in the same pull request; such scenarios SHALL be listed again once their new behaviour passes.
+An id SHALL NOT be removed from the implemented list, except when the same pull request modifies or removes that scenario's text, or renames its requirement, in a change; a modified scenario SHALL be listed again once its new behaviour passes.
 
 #### Scenario: SA-011 Removing an implemented id fails the ratchet
 - **GIVEN** "ER-008" is listed as implemented on the target branch
@@ -84,9 +85,9 @@ An id SHALL NOT be removed from the implemented list, except for scenarios whose
 - **THEN** the check fails naming "ER-008"
 - **TAGS** @app
 
-#### Scenario: SA-012 Removal allowed with a modified requirement
+#### Scenario: SA-012 Removal allowed with a modified scenario
 - **GIVEN** "ER-008" is listed as implemented on the target branch
-- **AND** a pull request modifies the requirement of "ER-008" in a change and removes "ER-008" from the list
+- **AND** a pull request modifies the steps of scenario "ER-008" in a change and removes "ER-008" from the list
 - **WHEN** the ratchet check runs
 - **THEN** the check passes
 - **TAGS** @app
