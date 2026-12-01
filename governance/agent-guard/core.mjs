@@ -298,7 +298,7 @@ function evaluateShell(command, ctx, block) {
     if (word.magic) return true;
     if (word.dyn || word.v.startsWith('~')) return mentionsProtected(word.v, ctx.patterns);
     const at = word.top ? ctx.root : cwd;
-    const expanded = word.quoted ? [word.v] : expandBraces(word.v);
+    const expanded = word.quoted && !word.brace ? [word.v] : expandBraces(word.v);
     if (expanded === null) return true; // too many words to judge
     return expanded.some((v) =>
       /[*?[]/.test(v) ? touchesGlob(v, at, Boolean(word.tree), Boolean(word.git)) : touchesPath(v, at, Boolean(word.tree)),

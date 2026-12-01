@@ -8,8 +8,8 @@ const OPERATORS = ['&&', '||', ';;', '|&', ';', '|', '&', '(', ')'];
 const REDIRECTS = ['<<<', '<<-', '&>>', '<<', '>>', '>|', '<>', '&>', '>&', '<&', '<', '>'];
 
 /**
- * @typedef {{v: string, dyn: boolean, quoted?: boolean}} Word  `dyn`: contains an expansion whose value is unknown;
- *   `quoted`: part of the word was quoted (no brace expansion)
+ * @typedef {{v: string, dyn: boolean, quoted?: boolean, brace?: boolean}} Word  `dyn`: contains an expansion whose value is unknown;
+ *   `quoted`: part of the word was quoted; `brace`: the word has an unquoted `{` (brace expansion applies)
  * @typedef {{words: Word[], redirects: Array<{op: string} & Word>, bodies: string[]}} SimpleCommand
  * @returns {SimpleCommand[]}
  */
@@ -40,10 +40,11 @@ function lex(src, start, nested) {
     if (cmd.words.length || cmd.redirects.length || cmd.bodies.length) commands.push(cmd);
     cmd = { words: [], redirects: [], bodies: [] };
   };
-  const append = (s, dyn = false) => {
+  const append = (s, dyn = false, brace = false) => {
     word ??= { v: '', dyn: false };
     word.v += s;
     word.dyn ||= dyn;
+    if (brace) word.brace = true;
   };
   const substitution = (i, skip) => {
     const inner = lex(src, i + skip, true);
@@ -140,7 +141,10 @@ function lex(src, start, nested) {
         if (operator === ')') depth--;
         endCommand();
         i += operator.length;
-      } else append(src[i++]);
+      } else {
+        if (c === '{') append('', false, true);
+        append(src[i++]);
+      }
     }
   }
   endCommand();

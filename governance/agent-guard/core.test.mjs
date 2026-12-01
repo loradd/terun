@@ -282,6 +282,7 @@ describe('Review of #73', () => {
     assert.equal(bash(`rm -rf ${'{a,b}'.repeat(12)}`), 'block'); // above the expansion cap
     assert.ok(Date.now() - start < 2000);
     assert.equal(bash('rm -f "gov{ernance,}"'), 'allow'); // bash does not expand quoted braces
+    assert.equal(bash('rm -rf "gov"{ernance,}'), 'block'); // the unquoted part is expanded
   });
   it('blocks git pathspec magic in commands that write the work tree', () => {
     for (const c of ['git restore ":(top)governance"', 'git checkout -- ":!packages"', 'git checkout -- ":^packages"',
