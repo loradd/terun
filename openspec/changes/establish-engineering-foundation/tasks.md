@@ -23,7 +23,7 @@
       reading `pulls/N/reviews` blocked as a review (the per-purpose allowlist built here is superseded by D19, task 3.5)
 - [x] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
 - [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check (priority, design D19)
-- [ ] 3.5 [human-unlocked] Simplify the local guard to the minimal scope of design D19 (AG-019..AG-021, AG-023, and
+- [x] 3.5 [human-unlocked] Simplify the local guard to the minimal scope of design D19 (AG-019..AG-021, AG-023, and
       AG-001..AG-007, AG-010 unchanged): keep path protection, write commands, sensitive terms, the full D19 denylist,
       stop hook; remove the per-purpose allowlist, interpreter code scanning and package-manager semantics; keep the
       tests of what remains; update governance/README.md. Start only after task 2.3 (required checks active on main)
