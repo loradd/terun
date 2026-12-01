@@ -13,3 +13,4 @@ reports/mutation
 
 # Generated acceptance features (from OpenSpec scenarios)
 packages/acceptance/features/generated/
+packages/acceptance/.test-tmp/
