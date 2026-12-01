@@ -6,13 +6,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { generateCommand, generateFeatures } from './generate-command.ts';
 import { parseScenario, toFeature } from './scenario.ts';
 
-// One folder per test file: files run in parallel, so each removes only its own folder.
-const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp', 'generate');
+// One unique folder per test file and process: test files and mutation workers run in parallel,
+// so each removes only the folder it created.
+const base = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp');
+mkdirSync(base, { recursive: true });
+const scratch = mkdtempSync(path.join(base, 'generate-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
-const tmp = () => {
-  mkdirSync(scratch, { recursive: true });
-  return mkdtempSync(path.join(scratch, 'generate-'));
-};
+const tmp = () => mkdtempSync(path.join(scratch, 'case-'));
 
 const ok = (capability: string, id: string) =>
   parseScenario(capability, 'A requirement', {

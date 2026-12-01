@@ -54,7 +54,7 @@ describe('collectScenarios', () => {
         deltas: [
           { spec: 'trips', operation: 'ADDED', requirement: req('Share a trip', ['TR-003']) },
           { spec: 'trips', operation: 'MODIFIED', requirement: req('Plan a trip', ['TR-001', 'TR-004']) },
-          { spec: 'leave', operation: 'REMOVED', requirement: { name: 'Request leave' } },
+          { spec: 'leave', operation: 'REMOVED', requirement: req('Request leave', ['LV-002']) },
           { spec: 'oncall', operation: 'ADDED', requirement: { name: 'No scenarios yet' } },
         ],
       },

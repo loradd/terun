@@ -29,12 +29,14 @@ const steps = [
 ].join('\n');
 
 // Inside the package (git-ignored), so that step modules can resolve @cucumber/cucumber.
-// One folder per test file: files run in parallel, so each removes only its own folder.
-const scratch = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp', 'run');
+// One unique folder per test file and process: test files and mutation workers run in parallel,
+// so each removes only the folder it created.
+const base = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.test-tmp');
+mkdirSync(base, { recursive: true });
+const scratch = mkdtempSync(path.join(base, 'run-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 function fixture(withSteps: boolean): { features: string; support: string } {
-  mkdirSync(scratch, { recursive: true });
   const dir = mkdtempSync(path.join(scratch, 'acceptance-'));
   const features = path.join(dir, 'features');
   const support = path.join(dir, 'steps');
@@ -161,6 +163,37 @@ describe('acceptance command', () => {
     const { code, output } = await acceptance({ ...dirs, implementedFile: file });
     expect(code).toBe(1);
     expect(output).toMatch(/implemented\.json.*"scenarios" must be an array of strings/);
+  });
+
+  it('reports the empty list without trailing whitespace', async () => {
+    const dirs = fixture(true);
+    const file = path.join(dirs.support, '..', 'implemented.json');
+    writeFileSync(file, '{"scenarios": []}');
+    const { code, output } = await acceptance({ ...dirs, implementedFile: file });
+    expect(code).toBe(0);
+    expect(output).toMatch(/^acceptance: features parse; 0 implemented scenario\(s\) pass\./);
+    expect(output).toBe(output.trim());
+  });
+
+  it('SA-008 fails naming the feature when a generated feature cannot be parsed', async () => {
+    const dirs = fixture(true);
+    writeFileSync(path.join(dirs.features, 'broken.feature'), 'Feature: broken\n  Scenario: stray text\n    Given a step\n    this line is not a step\n');
+    const file = path.join(dirs.support, '..', 'implemented.json');
+    writeFileSync(file, '{"scenarios": ["XX-001"]}');
+    const { code, output } = await acceptance({ ...dirs, implementedFile: file });
+    expect(code).toBe(1);
+    expect(output).toMatch(/^acceptance: generated features are not valid Gherkin:\n/);
+    expect(output).toMatch(/broken\.feature/);
+  });
+
+  it('SA-004 fails when an implemented scenario has an undefined step', async () => {
+    const dirs = fixture(false);
+    const file = path.join(dirs.support, '..', 'implemented.json');
+    writeFileSync(file, '{"scenarios": ["XX-001"]}');
+    const { code, output } = await acceptance({ ...dirs, implementedFile: file });
+    expect(code).toBe(1);
+    expect(output).toMatch(/^acceptance: implemented scenarios failed:\n/);
+    expect(output).toMatch(/XX-001/);
   });
 });
 
