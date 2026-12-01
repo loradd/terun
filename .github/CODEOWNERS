@@ -9,4 +9,7 @@
 /openspec/config.yaml     @loradd
 /lefthook.yml             @loradd
 /package.json             @loradd
+/pnpm-workspace.yaml      @loradd
+/tsconfig.base.json       @loradd
+/.nvmrc                   @loradd
 /pnpm-lock.yaml           @loradd
