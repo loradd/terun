@@ -60,6 +60,13 @@ An agent SHALL NOT end its turn while the local check suite fails, except after 
 ### Requirement: CI applies the target branch rules
 CI SHALL evaluate pull requests with the rules and thresholds of the target branch, and changes to protected paths SHALL require approval by a code owner.
 
+#### Scenario: AG-022 Indirect changes are caught on the server
+- **GIVEN** an agent ran a script that modified "governance/protected-paths.json" without the local guard noticing
+- **WHEN** the agent opens a pull request with that change
+- **THEN** the pull request cannot be merged without the approval of the rules' code owner
+- **AND** CI evaluates it with the rules of the target branch
+- **TAGS** @app
+
 #### Scenario: AG-008 Weakened rules in a PR are ignored
 - **GIVEN** a pull request that removes an architecture rule
 - **AND** the same pull request adds code violating that rule
@@ -142,23 +149,17 @@ The pipeline SHALL record per pull request whether its author is an agent, the n
 - **TAGS** @app
 
 ### Requirement: Minimal local guard
-The local guard SHALL only prevent accidents: writes to protected paths by file tools, shell redirections or a fixed list of file-changing commands, and a fixed list of dangerous commands. It SHALL NOT block read-only operations, unknown commands outside protected paths, or text that merely mentions protected paths. It is not a security boundary.
-
-#### Scenario: AG-023 Changing repository protections is blocked locally
-- **WHEN** the agent calls the GitHub API to delete a ruleset of the repository
-- **THEN** the guard blocks it while agents act with administrator credentials
-- **TAGS** @app
+Besides the sensitive-terms check, the local guard SHALL prevent accidents only: writes to protected paths (file tools, shell redirections, a fixed list of file-changing commands) and a fixed denylist of dangerous commands. It SHALL NOT block read-only operations, unknown commands outside protected paths, or text that merely mentions protected paths. It is not a security boundary.
 
 #### Scenario: AG-021 Unknown command outside protected paths is allowed
 - **WHEN** the agent runs a build tool that is not in any list, inside "packages/domain"
 - **THEN** the guard allows it
 - **TAGS** @app
 
-#### Scenario: AG-022 Indirect changes are caught on the server
-- **GIVEN** an agent ran a script that modified "governance/protected-paths.json" without the guard noticing
-- **WHEN** the agent opens a pull request with that change
-- **THEN** the pull request cannot be merged without the approval of the rules' code owner
-- **AND** CI evaluates it with the rules of the target branch
+#### Scenario: AG-023 Changing repository protections is blocked locally
+- **GIVEN** agents act with the owner's administrator credentials, until the agent account of task 2.4 is in use
+- **WHEN** the agent tries to delete or change a ruleset or branch protection through the GitHub CLI, the REST API, the GraphQL API or an HTTP client with the agent's token
+- **THEN** the guard blocks each of these routes
 - **TAGS** @app
 
 #### Scenario: AG-019 Mentioning a protected path in text is allowed

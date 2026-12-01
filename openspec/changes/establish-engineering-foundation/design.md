@@ -274,15 +274,26 @@ Living architecture description: `docs/architecture.md`. This document records t
   unprotected file and then executed, or paths built from variables: a local check of command text is not a
   security boundary.
 - **Decision:** the local guard only prevents accidents and well-meant shortcuts:
-  - file tools (Write/Edit) cannot write protected paths;
+  - file tools (Write/Edit) cannot write protected paths (including `.git/config` and `.git/hooks/**`);
   - shell redirections and a fixed list of file-changing commands (`rm`, `mv`, `cp`, `tee`, `sed -i`, `dd`, `ln`,
-    `install`, `truncate`, `chmod`, `git checkout|restore -- <path>`) cannot target protected paths;
-  - a fixed denylist: skipping hooks, force push, push to protected branches, `gh pr merge|review`, non-GET GitHub API
-    calls on merges, reviews, repository settings, protections, rulesets, secrets and collaborators (kept while agents
-    act with admin credentials, since the server cannot stop an admin from removing its own protections);
+    `install`, `truncate`, `chmod`, `git checkout|restore -- <path>`) cannot target protected paths; the existing shell
+    lexer is kept to find command words and redirection targets precisely;
+  - the sensitive-terms check on written content and commands (AG-010) is unchanged;
+  - a fixed denylist:
+    - skipping or disabling hooks: `--no-verify`, `commit -n`, `core.hooksPath` (also via `git -c` or `git config`),
+      `LEFTHOOK=0|false`, `LEFTHOOK_SKIP`, `LEFTHOOK_EXCLUDE`, `HUSKY=0`, `lefthook uninstall`;
+    - setting the governance unlock variable (agents cannot unlock themselves);
+    - force push, pushes without an explicit destination, pushes to `main`, `beta`, `stable`;
+    - `gh pr merge|review`; `gh ruleset`, `gh secret`, `gh variable`, `gh repo edit|delete|rename|archive`, `gh auth`
+      other than `status`;
+    - non-GET REST calls on merges, reviews, repository settings, branch protection, rulesets, environments, hooks,
+      actions permissions, secrets, collaborators; GraphQL mutations that merge, review or change protections;
+    - any HTTP client (`curl`, `wget`, …) sending credentials or `gh auth token` output to the GitHub API.
+    These GitHub entries are kept while agents act with admin credentials (task 2.4), because the server cannot stop
+    an admin from removing its own protections;
   - the stop hook running `pnpm check`;
-  - everything else is allowed. The shell lexer stays only if it keeps the code simpler than regular expressions;
-    the per-purpose allowlist, interpreter code scanning and package-manager semantics are removed.
+  - everything else is allowed. The per-purpose command allowlist, interpreter code scanning and package-manager
+    semantics are removed (root `package.json` stays protected as a path and by code owners).
 - **Guarantees** come from the server: required status checks without bypass, CI evaluating rules from the target
   branch (task 3.4), code-owner review of protected paths with agents acting through their own write-only account
   (task 2.4). Changes made by any indirect route still appear in the pull request diff.
