@@ -6,20 +6,22 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkFeatures, runImplemented } from './run.ts';
+import { createRunner } from './run.ts';
 
 const pkg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dirs = { features: path.join(pkg, 'features', 'generated'), support: path.join(pkg, 'steps') };
 const implemented = (JSON.parse(readFileSync(path.join(pkg, 'implemented.json'), 'utf8')) as { scenarios: string[] })
   .scenarios;
 
-const parsed = await checkFeatures(dirs);
+// One runner: step modules are loaded once and reused by both runs.
+const runner = await createRunner(dirs);
+const parsed = await runner.checkFeatures();
 if (!parsed.success) {
   console.error(`acceptance: generated features are not valid Gherkin:\n${parsed.output}`);
   process.exit(1);
 }
 
-const result = await runImplemented({ ...dirs, ids: implemented });
+const result = await runner.runImplemented(implemented);
 if (!result.success) {
   console.error(`acceptance: implemented scenarios failed:\n${result.output}`);
   process.exit(1);

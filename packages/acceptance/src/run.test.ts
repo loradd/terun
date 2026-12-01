@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { checkFeatures, runImplemented } from './run.ts';
+import { checkFeatures, createRunner, runImplemented } from './run.ts';
 
 const feature = [
   '@capability:demo',
@@ -59,12 +59,41 @@ describe('runImplemented', () => {
 
   it('does not run scenarios that are not marked as implemented', async () => {
     const result = await runImplemented({ ...fixture(true), ids: ['XX-001'] });
+    expect(result.output).toMatch(/1 scenario \(1 passed\)/);
     expect(result.output).not.toMatch(/XX-002/);
   });
 
   it('succeeds without running anything when no scenario is implemented yet', async () => {
     const result = await runImplemented({ ...fixture(false), ids: [] });
     expect(result.success).toBe(true);
+  });
+});
+
+describe('full flow in one process (as in acceptance.ts)', () => {
+  const tsSteps = steps.replace("function (_name) {}", 'function (_name: string) {}').replace('function (n)', 'function (n: number)');
+
+  it('passes an implemented scenario with TypeScript steps after the parse check', async () => {
+    const dirs = fixture(false);
+    writeFileSync(path.join(dirs.support, 'demo.steps.ts'), tsSteps);
+    const runner = await createRunner(dirs);
+    expect((await runner.checkFeatures()).success).toBe(true);
+    const result = await runner.runImplemented(['XX-001']);
+    expect(result.output).toMatch(/1 scenario \(1 passed\)/);
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects ids that do not exist in the generated features', async () => {
+    const runner = await createRunner(fixture(true));
+    const result = await runner.runImplemented(['ZZ-999']);
+    expect(result.success).toBe(false);
+    expect(result.output).toMatch(/unknown scenario id\(s\): ZZ-999/);
+  });
+
+  it('rejects ids that are not well formed, so they cannot inject a tag expression', async () => {
+    const runner = await createRunner(fixture(true));
+    const result = await runner.runImplemented(['XX-001 or not @XX-001']);
+    expect(result.success).toBe(false);
+    expect(result.output).toMatch(/malformed scenario id/);
   });
 });
 
