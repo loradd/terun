@@ -8,9 +8,15 @@
     "CLAUDE.md",
     "AGENTS.md",
     "openspec/config.yaml",
-    "lefthook.yml"
+    "lefthook.yml",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json",
+    ".nvmrc",
+    ".git/hooks/**",
+    ".git/config"
   ],
   "unlockEnv": "TERUN_GOVERNANCE_UNLOCK",
   "sensitiveTermsEnv": "TERUN_SENSITIVE_TERMS_FILE",
-  "sensitiveTermsDefaultFile": ".git/info/sensitive-terms"
+  "sensitiveTermsGitFile": "info/sensitive-terms"
 }
