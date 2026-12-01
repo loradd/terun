@@ -9,7 +9,8 @@ const REDIRECTS = ['<<<', '<<-', '&>>', '<<', '>>', '>|', '<>', '&>', '>&', '<&'
 
 /**
  * @typedef {{v: string, dyn: boolean, quoted?: boolean, brace?: boolean}} Word  `dyn`: contains an expansion whose value is unknown;
- *   `quoted`: part of the word was quoted; `brace`: the word has an unquoted `{` (brace expansion applies)
+ *   `quoted`: part of the word was quoted; `brace`: the word has an unquoted `{` (brace expansion applies);
+ *   `literalBrace`: a quoted or escaped `{`, `}` or `,`
  * @typedef {{words: Word[], redirects: Array<{op: string} & Word>, bodies: string[]}} SimpleCommand
  * @returns {SimpleCommand[]}
  */
@@ -45,6 +46,11 @@ function lex(src, start, nested) {
     word.v += s;
     word.dyn ||= dyn;
     if (brace) word.brace = true;
+  };
+  /** Quoted or escaped text; `literalBrace` marks a quoted or escaped `{`, `}` or `,`. */
+  const literal = (s) => {
+    append(s);
+    if (/[{},]/.test(s)) word.literalBrace = true;
   };
   const substitution = (i, skip) => {
     const inner = lex(src, i + skip, true);
@@ -95,12 +101,12 @@ function lex(src, start, nested) {
     } else if (c === '#' && word === null) {
       while (i < src.length && src[i] !== '\n') i++;
     } else if (c === '\\') {
-      if (src[i + 1] !== '\n') append(src[i + 1] ?? '');
+      if (src[i + 1] !== '\n') literal(src[i + 1] ?? '');
       i += 2;
     } else if (c === "'") {
       let end = src.indexOf("'", i + 1);
       if (end < 0) end = src.length;
-      append(src.slice(i + 1, end));
+      literal(src.slice(i + 1, end));
       word.quoted = true;
       i = end + 1;
     } else if (c === '"') {
@@ -109,11 +115,11 @@ function lex(src, start, nested) {
       i++;
       while (i < src.length && src[i] !== '"') {
         if (src[i] === '\\' && '"\\$`\n'.includes(src[i + 1])) {
-          append(src[i + 1]);
+          literal(src[i + 1]);
           i += 2;
         } else if (src[i] === '$') i = dollar(i);
         else if (src[i] === '`') i = backtick(i);
-        else append(src[i++]);
+        else literal(src[i++]);
       }
       i++;
     } else if (c === '$') {

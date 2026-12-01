@@ -122,11 +122,14 @@ function gitPathTargets(args) {
   }
   const sub = args[i]?.v;
   const rest = args.slice(i + 1);
-  const has = (...o) => rest.some((w) => o.includes(w.v));
-  // Only the index changes: `git restore --staged` without `--worktree`, `git rm --cached`.
-  if ((sub === 'restore' && has('--staged', '-S') && !has('--worktree', '-W')) || (sub === 'rm' && has('--cached'))) return [];
+  if (!['restore', 'rm', 'mv', 'checkout'].includes(sub)) return [];
+  // Only the index changes (`git restore --staged`, `git rm --cached`) when every option before `--` is known.
+  const dash = rest.findIndex((w) => w.v === '--');
+  const options = (dash < 0 ? rest : rest.slice(0, dash)).map((w) => w.v).filter((v) => v.startsWith('-'));
+  const index = { restore: [/^(-S|--staged)$/, /^(-S|--staged|-q|--quiet|-s|--source=.*)$/], rm: [/^--cached$/, /^(--cached|-r|-q|--quiet|--ignore-unmatch)$/] }[sub];
+  if (index && options.some((o) => index[0].test(o)) && options.every((o) => index[1].test(o))) return [];
   // Every operand may be a path (`git checkout CLAUDE.md`); branch names resolve to unprotected paths.
-  const paths = ['restore', 'rm', 'mv', 'checkout'].includes(sub) ? operands(rest) : [];
+  const paths = operands(rest);
   // Pathspec magic (`:(top)`, `:!`, `:^`) and pathspec files cannot be resolved: always a protected target.
   const magic = rest.filter((w) => /^:[(!^]/.test(w.v) || w.v.startsWith('--pathspec-from-file'));
   return [...tree(paths), ...magic.map((w) => ({ ...w, magic: true }))].map((w) => {
@@ -294,12 +297,14 @@ function evaluateShell(command, ctx, block) {
       return res.slice(0, n).every((re, i) => re.test(ts[i])) && (res.length >= ts.length || isTree);
     });
   };
+  let budget = 4096; // expanded brace words per command line
   const touches = (word, cwd) => {
-    if (word.magic) return true;
+    if (word.magic || (word.brace && word.literalBrace)) return true; // cannot be judged reliably
     if (word.dyn || word.v.startsWith('~')) return mentionsProtected(word.v, ctx.patterns);
     const at = word.top ? ctx.root : cwd;
     const expanded = word.quoted && !word.brace ? [word.v] : expandBraces(word.v);
-    if (expanded === null) return true; // too many words to judge
+    budget -= expanded?.length ?? 0;
+    if (expanded === null || budget < 0) return true; // too many words to judge
     return expanded.some((v) =>
       /[*?[]/.test(v) ? touchesGlob(v, at, Boolean(word.tree), Boolean(word.git)) : touchesPath(v, at, Boolean(word.tree)),
     );
