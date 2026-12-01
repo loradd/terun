@@ -14,6 +14,9 @@ interface RawRequirement {
   readonly scenarios?: readonly RawScenario[];
 }
 
+/** Runs the OpenSpec CLI with `--json` in `root` and returns the parsed output. */
+export type OpenSpecRunner = (root: string, args: readonly string[]) => unknown;
+
 export function openspec(root: string, args: readonly string[]): unknown {
   const bin = path.join(root, 'node_modules', '.bin', 'openspec');
   const out = execFileSync(bin, [...args, '--json'], {
@@ -29,23 +32,23 @@ const asArray = (v: unknown): readonly Record<string, unknown>[] =>
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** Collects every scenario of the main specs and of the active changes, keyed by capability and requirement. */
-export function collectScenarios(root: string): Scenario[] {
+export function collectScenarios(root: string, run: OpenSpecRunner = openspec): Scenario[] {
   const requirements = new Map<string, { capability: string; requirement: RawRequirement }>();
   const key = (capability: string, requirement: string) => `${capability}\u0000${requirement}`;
 
-  const specs = openspec(root, ['list', '--specs']) as { specs?: unknown };
+  const specs = run(root, ['list', '--specs']) as { specs?: unknown };
   for (const spec of asArray(specs.specs)) {
     const id = asString(spec['id']) || asString(spec['name']);
-    const shown = openspec(root, ['show', id, '--type', 'spec']) as { requirements?: unknown };
+    const shown = run(root, ['show', id, '--type', 'spec']) as { requirements?: unknown };
     for (const r of asArray(shown.requirements)) {
       const requirement = r as unknown as RawRequirement;
       requirements.set(key(id, requirement.name), { capability: id, requirement });
     }
   }
 
-  const changes = openspec(root, ['list']) as { changes?: unknown };
+  const changes = run(root, ['list']) as { changes?: unknown };
   for (const change of asArray(changes.changes)) {
-    const shown = openspec(root, ['show', asString(change['name']), '--type', 'change']) as { deltas?: unknown };
+    const shown = run(root, ['show', asString(change['name']), '--type', 'change']) as { deltas?: unknown };
     for (const delta of asArray(shown.deltas)) {
       const capability = asString(delta['spec']);
       const operation = asString(delta['operation']);
