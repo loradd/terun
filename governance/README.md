@@ -24,20 +24,24 @@ Keep real names, companies, customers, suppliers and addresses in `.git/info/sen
 by file and line only.
 
 ## How the guard reads shell commands
-Each command line is split into simple commands (including `$(...)` and heredocs), and each is judged
-by its purpose, from an allowlist:
+Each command line is split into simple commands (including `$(...)` and heredocs). Every command must be in the
+command allowlist (`COMMANDS` in `agent-guard/core.mjs`; a human extends it), and is then judged by its purpose:
 
 | Purpose | Allowed |
 |---------|---------|
 | Inspection | read-only commands (`cat`, `grep`, `git diff`, `node --test`, `pnpm check`, `node governance/sensitive-scan.mjs`, ...); they may read protected paths |
-| Version control | listed git subcommands only; `commit` without skipping hooks; `push` with listed options, never forced, never to `main`, `master`, `beta`, `stable` |
-| GitHub | anything that does not merge or submit a review (`gh pr merge/review`, non-GET calls to `pulls/N/merge`, `pulls/N/reviews`, `auto_merge`, merge mutations) |
-| Anything else | allowed when it does not write to a protected path |
+| Version control | listed git subcommands only; `commit` without skipping hooks; `push` with listed options and an explicit destination branch, never forced, never to `main`, `master`, `beta`, `stable` |
+| GitHub | anything except merging, submitting reviews and administration: `gh pr merge/review`; non-GET calls to `pulls/N/merge`, `pulls/N/reviews`, `auto_merge`, repository settings, branch protection, rulesets, collaborators, environments, hooks, Actions permissions and secrets; `gh secret/variable/ruleset` changes, `gh repo edit/delete/rename/archive`, `gh auth` other than `status`; `curl`/`wget` to `api.github.com` with credentials |
+| Anything else in the allowlist | allowed when it does not write to a protected path |
 
 Text is not a path: commit messages, quoted option values of `git` and `gh`, and heredoc bodies may
 mention protected paths. Code given to an interpreter (`node -e`, `python3 - <<EOF`, `bash -c`) is code:
 it may not mention protected paths or bypasses.
 
 ## Limits
-Local hooks stop accidents and well-meant shortcuts; a determined process could evade them
-(scripts in files, aliases, unknown variables, unlisted globs). The guarantees are server-side: CI with target-branch rules, code owners, protected `main`.
+Local hooks stop accidents and well-meant shortcuts; a determined process could evade them. Known gaps:
+- paths built from variables or partial globs (`p=gover; touch ${p}nance/x`, `rm gov*/x`);
+- scripts written to an unprotected file and then run (`bash x.sh`, `node x.mjs`), and allowlisted tools that write
+  protected files on their own (`git config`, `pnpm add` at the root, formatters run on the whole repository);
+- git worktrees: their hooks live in the common git directory, outside the worktree, so they are not protected paths
+  there. The guarantees are server-side: CI with target-branch rules, code owners, protected `main`.

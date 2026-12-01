@@ -91,8 +91,28 @@ const TEXT_OPTIONS = {
 };
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
 const INTERPRETERS = new Set(['node', 'python', 'python3', 'perl', 'ruby', 'deno', 'bun', 'tsx', 'php', 'awk']);
-const WRAPPERS = new Set(['sudo', 'nohup', 'time', 'command', 'exec', 'builtin', 'nice', 'xargs', 'env', 'timeout',
+/**
+ * Every command an agent may run (AG-019). Inspection, git, gh and interpreters are further restricted above and
+ * below. To add a tool, a human extends this list (protected file).
+ */
+const COMMANDS = new Set([
+  ...INSPECT, ...SHELLS, ...INTERPRETERS,
+  // shell built-ins and keywords
+  'export', 'unset', 'set', 'source', '.', 'exit', 'return', 'read', 'local', 'declare', 'typeset', 'readonly',
+  'shift', 'wait', 'trap', 'hash', 'sleep', 'done', 'fi', 'esac', 'in', 'printenv', 'seq', 'date', 'id', 'whoami',
+  'uname', 'hostname',
+  // files and text
+  'mkdir', 'touch', 'cp', 'mv', 'rm', 'rmdir', 'ln', 'chmod', 'tee', 'sed', 'find', 'xargs', 'tr', 'paste', 'comm',
+  'nl', 'tac', 'rev', 'fold', 'expand', 'base64', 'od', 'xxd', 'hexdump', 'strings', 'du', 'df', 'mktemp', 'tar',
+  'gzip', 'gunzip', 'zip', 'unzip', 'dd', 'egrep', 'fgrep', 'yq', 'cmp', 'shasum',
+  // development tools of this repository
+  'git', 'gh', 'npm', 'npx', 'pnpm', 'corepack', 'tsc', 'vitest', 'playwright', 'openspec', 'lefthook', 'commitlint',
+  'eslint', 'prettier', 'make', 'docker', 'curl', 'wget', 'ps', 'pgrep', 'kill', 'pkill', 'gitleaks',
+]);
+const WRAPPERS = new Set(['nohup', 'time', 'command', 'exec', 'builtin', 'nice', 'xargs', 'env', 'timeout',
   'if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', '{', '}']);
+/** A wrapper option followed by its value (`xargs -P 4`, `nice -n 5`, `timeout 60`). */
+const WRAPPER_VALUE = /^(-[PnLIdEsa]|--max-procs|--max-args|timeout)$/;
 /** Legacy patterns, applied only to code run by an interpreter, whose structure is unknown. */
 const CODE_RULES = [
   [/--no-verify\b|\bgit\b.*\bcommit\b.*\s-n\b/, 'skipping git hooks is not allowed'],
@@ -129,16 +149,36 @@ function checkGit(words, block) {
     if (o.startsWith('-') && !PUSH_OPTIONS.test(o)) return block(`git push option "${o}" is not in the allowlist.`);
     if (!o.startsWith('-')) refspecs.push(o);
   }
+  if (refspecs.length < 2) return block('name the branch to push, e.g. "git push -u origin <branch>"');
   for (const r of refspecs.slice(1)) {
     const dst = r.split(':').pop().replace(/^refs\/heads\//, '');
     if (PROTECTED_BRANCHES.has(dst)) return block(`pushing to ${dst} is not allowed; open a pull request`);
+    if (dst === 'HEAD' || dst === '') return block('name the destination branch, e.g. "git push origin HEAD:<branch>"');
   }
   return null;
+}
+
+const ADMIN = 'administering the repository (settings, protection, rulesets, access, secrets) is reserved to humans';
+/** Repository settings endpoints: any non-GET call on them is an administration action. */
+const ADMIN_ENDPOINT = new RegExp(
+  '^/?(orgs/|enterprises/|repos/[^/]+/[^/]+/?$|repos/[^/]+/[^/]+/(branches/[^/]+/protection|rulesets|collaborators|' +
+    'invitations|hooks|environments|actions/(permissions|secrets|variables|runners|oidc)|secrets|keys|teams|' +
+    'transfer|topics|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|properties|' +
+    'autolinks|interaction-limits|pages|code-scanning/default-setup|dependabot/secrets|codespaces/secrets)\\b)',
+);
+
+function checkCurl(words, block) {
+  const toGitHub = words.some((w) => /api\.github\.com/.test(w));
+  const auth = words.some((w) => /^authorization:|gh auth token|^--oauth2-bearer$|^(-u|--user)$/i.test(w));
+  return toGitHub && auth ? block(`${ADMIN}; use gh api, whose calls the guard can check`) : null;
 }
 
 function checkGh(words, block) {
   const [group, sub] = words;
   if (group === 'pr' && (sub === 'merge' || sub === 'review')) return block(MERGE);
+  if (['secret', 'variable', 'ruleset'].includes(group) && !['list', 'view', 'check'].includes(sub)) return block(ADMIN);
+  if (group === 'repo' && ['edit', 'delete', 'rename', 'archive', 'unarchive', 'deploy-key'].includes(sub)) return block(ADMIN);
+  if (group === 'auth' && sub !== 'status') return block('gh auth is reserved to humans; the token never leaves gh');
   if (group !== 'api') return null;
   let method = null;
   let hasFields = false;
@@ -162,8 +202,11 @@ function checkGh(words, block) {
   method = (method ?? (hasFields ? 'POST' : 'GET')).toUpperCase();
   if (endpoint === 'graphql') {
     const merges = /\bmutation\b[\s\S]*\b(mergePullRequest|enablePullRequestAutoMerge|addPullRequestReview|submitPullRequestReview|mergeBranch)\b/;
+    const admin = /\bmutation\b[\s\S]*\b((create|update|delete)(BranchProtectionRule|RepositoryRuleset)|(update|delete|archive|transfer)Repository)\b/;
+    if (admin.test(body)) return block(ADMIN);
     return merges.test(body) ? block(MERGE) : null;
   }
+  if (method !== 'GET' && ADMIN_ENDPOINT.test(endpoint)) return block(ADMIN);
   if (method !== 'GET' && /(\/pulls\/\d+\/(merge|reviews|ccr\/auto_merge)|^\/?repos\/[^/]+\/[^/]+\/merges)\b/.test(endpoint)) {
     return block(MERGE);
   }
@@ -187,7 +230,7 @@ function evaluateShell(command, ctx, block) {
   const resolve = (v, cwd) => toRepoRelative(v.startsWith('/') ? v : `${cwd}/${v}`, ctx.root);
   const touches = (word, cwd) => {
     if (word.dyn || /[*?[~]/.test(word.v)) return mentionsProtected(word.v, ctx.patterns);
-    const rel = resolve(word.v.replace(/^--?[\w-]+=/, ''), cwd);
+    const rel = resolve(word.v.replace(/^-{0,2}[\w-]+=/, ''), cwd); // --file=x, dd of=x
     return isProtectedPath(rel, ctx.patterns) || isProtectedPath(`${rel}/`, ctx.patterns);
   };
   let cwd = ctx.root;
@@ -200,7 +243,7 @@ function evaluateShell(command, ctx, block) {
       const w = all[start];
       const assign = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(w.v);
       if (assign) assignments.push(assign);
-      else if (!WRAPPERS.has(w.v) && !/^-/.test(w.v) && !(all[start - 1]?.v === 'timeout')) break;
+      else if (!WRAPPERS.has(w.v) && !/^-/.test(w.v) && !WRAPPER_VALUE.test(all[start - 1]?.v ?? '')) break;
       start++;
     }
     const words = all.slice(start);
@@ -217,7 +260,13 @@ function evaluateShell(command, ctx, block) {
     if (cmd === 'for' && words.some((w) => mentionsProtected(w.v, ctx.patterns))) tainted = true;
     if (args.includes('uninstall') && words.some((w) => w.v === 'lefthook')) return block('disabling hooks is not allowed');
 
-    const r = (cmd === 'git' && checkGit(args, block)) || (cmd === 'gh' && checkGh(args, block));
+    if (path && !COMMANDS.has(cmd)) {
+      return block(`"${path}" is not in the agents' command allowlist (governance/agent-guard/core.mjs); ask a human.`);
+    }
+    const r =
+      (cmd === 'git' && checkGit(args, block)) ||
+      (cmd === 'gh' && checkGh(args, block)) ||
+      ((cmd === 'curl' || cmd === 'wget') && checkCurl(args, block));
     if (r) return r;
     const textRe = TEXT_OPTIONS[cmd];
     const pathWords = words.filter((w, i) => i === 0 || !(textRe && textRe.test(words[i - 1].v)));
