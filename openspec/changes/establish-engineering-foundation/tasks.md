@@ -3,6 +3,8 @@
 ## 1. Acceptance tests first
 - [ ] 1.1 Build the scenario → Gherkin generator and the Cucumber / Playwright runners (`spec-driven-acceptance`)
 - [ ] 1.2 Write failing acceptance tests for every scenario of this change
+- [ ] 1.3 Archive check: a change can be archived only when all its scenarios are listed as implemented and green
+      on main (SA-007, SA-013)
 
 ## 2. Repository and platform (human steps marked [human])
 - [x] 2.1 License AGPL-3.0-only; `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
@@ -22,7 +24,8 @@
       `githubusercontent`; `-f` of a following `gh api` read as force push; sensitive scan not runnable by agents;
       reading `pulls/N/reviews` blocked as a review (the per-purpose allowlist built here is superseded by D19, task 3.5)
 - [x] 3.3 lefthook (format, lint, typecheck, arch, unit, gitleaks, commitlint, sensitive terms)
-- [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check (priority, design D19)
+- [ ] 3.4 CI job reading rules and thresholds from the target branch; ratchet check for thresholds and for
+      `packages/acceptance/implemented.json` (SA-011, SA-012) (priority, design D19)
 - [x] 3.5 [human-unlocked] Simplify the local guard to the minimal scope of design D19 (AG-019..AG-021, AG-023, and
       AG-001..AG-007, AG-010 unchanged): keep path protection, write commands, sensitive terms, the full D19 denylist,
       stop hook; remove the per-purpose allowlist, interpreter code scanning and package-manager semantics; keep the

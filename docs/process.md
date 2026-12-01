@@ -15,7 +15,7 @@ Humans do not run every step: they approve at the gates below and can stop the w
 | Step | Who | Output | Gate |
 |------|-----|--------|------|
 | Explore | human + agent | shared understanding (`/openspec-explore`) | — |
-| Propose | agent or human | `openspec/changes/<id>/`: `proposal.md`, `specs/**` with GIVEN/WHEN/THEN scenarios, `design.md` with decisions and alternatives, `tasks.md` | **G1**: a human approves the *spec PR* (only `openspec/` files). Merged = approved. |
+| Propose | agent or human | `openspec/changes/<id>/`: `proposal.md`, `specs/**` with GIVEN/WHEN/THEN scenarios, `design.md` with decisions and alternatives, `tasks.md` | **G1**: a human approves the *spec PR* (only `openspec/` files, plus removals from `packages/acceptance/implemented.json` for scenarios the change modifies or removes — SA-012). Merged = approved. |
 | Apply | agent | 1) acceptance tests generated from the scenarios, seen failing; 2) implementation, task by task, small PRs | **G2**: all L0/L1 checks green |
 | Review | human | reviewed and squash-merged PR | **G3**: human approval, code owners on protected paths |
 | Archive | agent | `openspec archive <id>` once every scenario passes on main; specs move to `openspec/specs/` | archive check (SA-007) |
