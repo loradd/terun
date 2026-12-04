@@ -61,14 +61,26 @@ describe('collectScenarios', () => {
       },
     });
     expect(collectScenarios('/r', run).map((s) => s.id)).toEqual(['TR-001', 'TR-004', 'TR-002', 'TR-003']);
-    // Every requirement a delta touches, removed ones included; main specs alone touch nothing.
-    expect(collectSpecs('/r', run).requirementsInChanges).toEqual([
+    // Every delta, removed requirements included, with its change; main specs alone have none.
+    const deltas = collectSpecs('/r', run).changeDeltas;
+    expect(deltas.map((d) => d.requirement)).toEqual([
       requirementKey('trips', 'Share a trip'),
       requirementKey('trips', 'Plan a trip'),
       requirementKey('leave', 'Request leave'),
       requirementKey('oncall', 'No scenarios yet'),
     ]);
-    expect(collectSpecs('/r', fake({ ...base, list: { changes: [] } })).requirementsInChanges).toEqual([]);
+    expect(JSON.parse(deltas[2]?.text ?? '')).toEqual(['c1', 'leave', 'REMOVED', req('Request leave', ['LV-002'])]);
+    expect(collectSpecs('/r', fake({ ...base, list: { changes: [] } })).changeDeltas).toEqual([]);
+  });
+
+  it('applies changes by name, not in the order the CLI lists them, so the last name wins', () => {
+    const run = fake({
+      ...base,
+      list: { changes: [{ name: 'b-later' }, { name: 'a-first' }] },
+      'show a-first --type change': { deltas: [{ spec: 'trips', operation: 'MODIFIED', requirement: req('Plan a trip', ['TR-005']) }] },
+      'show b-later --type change': { deltas: [{ spec: 'trips', operation: 'MODIFIED', requirement: req('Plan a trip', ['TR-006']) }] },
+    });
+    expect(collectScenarios('/r', run).map((s) => s.id)).toEqual(['TR-006', 'TR-002', 'LV-001']);
   });
 
   it('tolerates missing lists in the CLI output', () => {

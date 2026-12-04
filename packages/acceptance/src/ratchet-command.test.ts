@@ -24,9 +24,10 @@ const scenario = (id: string, outcome: string): Scenario =>
     rawText: `- **GIVEN** a draft report\n- **WHEN** it is submitted\n- **THEN** ${outcome}\n- **TAGS** @app`,
   });
 
+/** One change holds the requirement: its delta text follows the scenarios, as the CLI output does. */
 const specs = (...scenarios: Scenario[]) => ({
   scenarios,
-  requirementsInChanges: [requirementKey('expense-reports', 'Submit a report')],
+  changeDeltas: [{ requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios) }],
 });
 
 describe('ratchetCommand', () => {
@@ -92,12 +93,27 @@ describe('ratchetCommand', () => {
     });
   });
 
-  it('fails when the pull request deletes the change that holds the scenario instead of changing it there', () => {
+  it('fails when the pull request deletes the change that holds the scenario, even if another change touches it', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-    const targetRoot = checkout('{"scenarios": ["SA-011"]}');
-    cpSync(path.join(root, 'openspec'), path.join(targetRoot, 'openspec'), { recursive: true });
-    const pullRequestRoot = checkout('{"scenarios": []}');
-    cpSync(path.join(root, 'openspec'), path.join(pullRequestRoot, 'openspec'), { recursive: true });
+    // A fictional second change, applied first by name, that modifies the same requirement without the scenario.
+    const other = (dir: string) => {
+      const change = path.join(dir, 'openspec', 'changes', 'aa-other', 'specs', 'spec-driven-acceptance');
+      mkdirSync(change, { recursive: true });
+      writeFileSync(path.join(dir, 'openspec', 'changes', 'aa-other', 'proposal.md'), '# Proposal\n\n## Why\nA fictional change used by a test.\n\n## What Changes\n- Nothing real.\n');
+      writeFileSync(
+        path.join(change, 'spec.md'),
+        '## MODIFIED Requirements\n\n### Requirement: The implemented list only grows\nAn id SHALL NOT be removed.\n\n' +
+          '#### Scenario: SA-099 A fictional scenario\n- **GIVEN** a list\n- **THEN** it grows\n- **TAGS** @app\n',
+      );
+    };
+    const copy = (implemented: string) => {
+      const dir = checkout(implemented);
+      cpSync(path.join(root, 'openspec'), path.join(dir, 'openspec'), { recursive: true });
+      other(dir);
+      return dir;
+    };
+    const targetRoot = copy('{"scenarios": ["SA-011"]}');
+    const pullRequestRoot = copy('{"scenarios": []}');
     rmSync(path.join(pullRequestRoot, 'openspec', 'changes', 'establish-engineering-foundation'), { recursive: true });
     expect(ratchetCommand({ targetRoot, pullRequestRoot, binRoot: root }).output).toMatch(/without modifying .*: SA-011\./);
   });

@@ -28,7 +28,7 @@ const scenario = (id: string, outcome: string): Scenario =>
   });
 
 Given('{string} is listed as implemented on the target branch', function (this: RatchetWorld, id: string) {
-  this.target = { implemented: [id], scenarios: [scenario(id, 'the report status is "submitted"')], requirementsInChanges: [] };
+  this.target = { implemented: [id], scenarios: [scenario(id, 'the report status is "submitted"')], changeDeltas: [] };
 });
 
 Given(
@@ -49,7 +49,7 @@ Given(
         s.id === modified ? scenario(modified, 'the report status is "awaiting approval"') : s,
       ),
       // The change that modifies the scenario carries a MODIFIED delta for its requirement.
-      requirementsInChanges: [requirementKey('expense-reports', 'Submit a report')],
+      changeDeltas: [{ requirement: requirementKey('expense-reports', 'Submit a report'), text: 'MODIFIED Submit a report' }],
     };
   },
 );

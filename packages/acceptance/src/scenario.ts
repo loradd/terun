@@ -41,6 +41,12 @@ export interface Scenario {
 export const requirementKey = (capability: string, requirement: string): string =>
   JSON.stringify([capability, requirement]);
 
+/** A delta of an active change: the requirement it touches (`requirementKey`) and its full text, change included. */
+export interface ChangeDelta {
+  readonly requirement: string;
+  readonly text: string;
+}
+
 export function parseScenario(
   capability: string,
   requirement: string,
