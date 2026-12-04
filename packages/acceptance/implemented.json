@@ -1,4 +1,7 @@
 {
   "$comment": "Scenario ids whose behaviour is implemented. They must pass in every run; undefined steps fail (SA-004). Add ids when a feature lands; never remove them except through a reviewed change to the spec.",
-  "scenarios": []
+  "scenarios": [
+    "SA-011",
+    "SA-012"
+  ]
 }

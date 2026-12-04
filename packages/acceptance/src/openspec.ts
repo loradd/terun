@@ -17,8 +17,9 @@ interface RawRequirement {
 /** Runs the OpenSpec CLI with `--json` in `root` and returns the parsed output. */
 export type OpenSpecRunner = (root: string, args: readonly string[]) => unknown;
 
-export function openspec(root: string, args: readonly string[]): unknown {
-  const bin = path.join(root, 'node_modules', '.bin', 'openspec');
+/** `binRoot` holds the installed CLI; it differs from `root` when reading a checkout without node_modules. */
+export function openspec(root: string, args: readonly string[], binRoot: string = root): unknown {
+  const bin = path.join(binRoot, 'node_modules', '.bin', 'openspec');
   const out = execFileSync(bin, [...args, '--json'], {
     cwd: root,
     encoding: 'utf8',

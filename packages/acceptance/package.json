@@ -9,6 +9,7 @@
     "generate": "node src/generate.ts",
     "typecheck": "tsc -p tsconfig.json",
     "acceptance": "node src/generate.ts && node src/acceptance.ts",
+    "ratchet": "node src/check-ratchet.ts",
     "test": "vitest run && node src/generate.ts && node src/acceptance.ts"
   },
   "devDependencies": {

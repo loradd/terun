@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, expect, it } from 'vitest';
+import { checkRatchet, type RatchetSide } from './ratchet.ts';
+import { parseScenario, type Scenario } from './scenario.ts';
+
+const scenario = (
+  id: string,
+  over: { outcome?: string; requirement?: string; title?: string; tags?: string; capability?: string } = {},
+): Scenario =>
+  parseScenario(over.capability ?? 'expense-reports', over.requirement ?? 'Submit a report', {
+    name: `${id} ${over.title ?? 'Submit a complete report'}`,
+    rawText: [
+      '- **GIVEN** a draft report of employee "E1"',
+      '- **WHEN** "E1" submits the report',
+      `- **THEN** ${over.outcome ?? 'the report status is "submitted"'}`,
+      `- **TAGS** ${over.tags ?? '@app'}`,
+    ].join('\n'),
+  });
+
+const target: RatchetSide = { implemented: ['ER-001', 'ER-002'], scenarios: [scenario('ER-001'), scenario('ER-002')] };
+const without = (ids: string[], scenarios: readonly Scenario[] = target.scenarios): RatchetSide => ({
+  implemented: target.implemented.filter((id) => !ids.includes(id)),
+  scenarios,
+});
+const replace = (id: string, next: Scenario | null) =>
+  target.scenarios.flatMap((s) => (s.id === id ? (next ? [next] : []) : [s]));
+
+describe('checkRatchet', () => {
+  it('passes when the list is kept or grows', () => {
+    expect(checkRatchet(target, target)).toEqual({ ok: true });
+    expect(checkRatchet(target, { ...target, implemented: [...target.implemented, 'ER-003'] })).toEqual({ ok: true });
+  });
+
+  it('SA-011 fails naming every id removed without a change to its scenario, once, in list order', () => {
+    expect(checkRatchet(target, without(['ER-002', 'ER-001']))).toEqual({ ok: false, removed: ['ER-001', 'ER-002'] });
+    const twice: RatchetSide = { ...target, implemented: ['ER-001', 'ER-001'] };
+    expect(checkRatchet(twice, without(['ER-001']))).toEqual({ ok: false, removed: ['ER-001'] });
+  });
+
+  it.each([
+    ['steps', scenario('ER-002', { outcome: 'the report status is "awaiting approval"' })],
+    ['title', scenario('ER-002', { title: 'Submit a report with receipts' })],
+    ['tags', scenario('ER-002', { tags: '@app @ui' })],
+    ['requirement name', scenario('ER-002', { requirement: 'Send a report' })],
+    ['capability', scenario('ER-002', { capability: 'expense-claims' })],
+  ])('SA-012 passes when the pull request changes the %s of the removed scenario', (_what, changed) => {
+    expect(checkRatchet(target, without(['ER-002'], replace('ER-002', changed)))).toEqual({ ok: true });
+  });
+
+  it('SA-012 passes when the pull request removes the scenario itself', () => {
+    expect(checkRatchet(target, without(['ER-002'], replace('ER-002', null)))).toEqual({ ok: true });
+  });
+
+  it('a change to another scenario does not justify the removal', () => {
+    const other = replace('ER-001', scenario('ER-001', { outcome: 'the report is archived' }));
+    expect(checkRatchet(target, without(['ER-002'], other))).toEqual({ ok: false, removed: ['ER-002'] });
+  });
+
+  it('fails for a listed id that has no scenario on the target branch, even if the pull request adds one', () => {
+    const orphan: RatchetSide = { implemented: ['ER-009'], scenarios: [] };
+    expect(checkRatchet(orphan, { implemented: [], scenarios: [] })).toEqual({ ok: false, removed: ['ER-009'] });
+    expect(checkRatchet(orphan, { implemented: [], scenarios: [scenario('ER-009')] })).toEqual({
+      ok: false,
+      removed: ['ER-009'],
+    });
+  });
+
+  it('compares every scenario sharing an id across capabilities, whatever their order', () => {
+    const both = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims' })];
+    const shared: RatchetSide = { implemented: ['ER-001'], scenarios: both };
+    const none: RatchetSide = { implemented: [], scenarios: [...both].reverse() };
+    expect(checkRatchet(shared, none)).toEqual({ ok: false, removed: ['ER-001'] });
+    const changed = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims', outcome: 'the claim is paid' })];
+    expect(checkRatchet(shared, { implemented: [], scenarios: changed })).toEqual({ ok: true });
+  });
+});
