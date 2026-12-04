@@ -23,10 +23,15 @@ const target: RatchetSide = {
   changeDeltas: [],
 };
 /** Deltas that the pull request adds or edits, touching the given requirements. */
-const edited = (...keys: string[]): ChangeDelta[] =>
-  keys.map((requirement) => ({ requirement, text: `edited ${requirement}`, scenarioIds: [] }));
+const delta = (capability: string, requirement: string, scenarioIds: string[] = []): ChangeDelta => ({
+  capability,
+  requirement: requirementKey(capability, requirement),
+  text: `edited ${capability}/${requirement}`,
+  scenarioIds,
+});
+const edited = (capability: string): ChangeDelta[] => [delta(capability, 'Submit a report')];
 /** By default a change of the pull request touches the requirement of the target scenarios. */
-const inChange = edited(requirementKey('expense-reports', 'Submit a report'));
+const inChange = edited('expense-reports');
 const without = (
   ids: string[],
   scenarios: readonly Scenario[] = target.scenarios,
@@ -67,7 +72,7 @@ describe('checkRatchet', () => {
     ['removed by deleting its change or archiving it without sync', null],
   ])('fails when the scenario is %s: no delta of an active change touches its requirement', (_how, next) => {
     expect(checkRatchet(target, without(['ER-002'], replace('ER-002', next), []))).toEqual({ ok: false, removed: ['ER-002'] });
-    const elsewhere = edited(requirementKey('expense-claims', 'Submit a report'));
+    const elsewhere = edited('expense-claims');
     expect(checkRatchet(target, without(['ER-002'], replace('ER-002', next), elsewhere))).toEqual({
       ok: false,
       removed: ['ER-002'],
@@ -87,7 +92,7 @@ describe('checkRatchet', () => {
 
   it('SA-012 passes when a change renames the requirement and keeps the scenario id, not when only the id is elsewhere', () => {
     const renamed = scenario('ER-002', { requirement: 'Send a report' });
-    const newName: ChangeDelta = { requirement: requirementKey('expense-reports', 'Send a report'), text: 'ADDED Send a report', scenarioIds: ['ER-002'] };
+    const newName = delta('expense-reports', 'Send a report', ['ER-002']);
     expect(checkRatchet(target, without(['ER-002'], replace('ER-002', renamed), [newName]))).toEqual({ ok: true });
     const unchanged = { ...newName, scenarioIds: [] };
     expect(checkRatchet(target, without(['ER-002'], replace('ER-002', renamed), [unchanged]))).toEqual({
@@ -95,6 +100,12 @@ describe('checkRatchet', () => {
       removed: ['ER-002'],
     });
     expect(checkRatchet(target, without(['ER-002'], target.scenarios, [newName]))).toEqual({ ok: false, removed: ['ER-002'] });
+    // The same id in another capability is another scenario: it does not justify an edit outside a change.
+    const otherCapability = delta('expense-claims', 'Send a report', ['ER-002']);
+    expect(checkRatchet(target, without(['ER-002'], replace('ER-002', renamed), [otherCapability]))).toEqual({
+      ok: false,
+      removed: ['ER-002'],
+    });
   });
 
   it('a change to another scenario does not justify the removal', () => {
@@ -113,7 +124,7 @@ describe('checkRatchet', () => {
 
   it('compares every scenario sharing an id across capabilities, whatever their order', () => {
     const both = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims' })];
-    const claims = edited(requirementKey('expense-claims', 'Submit a report'));
+    const claims = edited('expense-claims');
     const shared: RatchetSide = { implemented: ['ER-001'], scenarios: both, changeDeltas: [] };
     const none: RatchetSide = { implemented: [], scenarios: [...both].reverse(), changeDeltas: [...inChange, ...claims] };
     expect(checkRatchet(shared, none)).toEqual({ ok: false, removed: ['ER-001'] });

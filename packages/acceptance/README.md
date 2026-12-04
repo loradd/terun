@@ -18,7 +18,7 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
   `pnpm ratchet --target <checkout> --pull-request <checkout>` (task 3.4, SA-011, SA-012): fails when the pull request
   removes an id listed on the target branch, unless it changes that scenario (steps, title, tags, requirement or
   capability) or removes it **in a change**: a delta that the pull request adds or edits must touch the scenario's
-  requirement or hold its id (a renamed requirement), so an edit in `openspec/specs/`, a deleted change folder or an
+  requirement or hold its id in the same capability (a renamed requirement), so an edit in `openspec/specs/`, a deleted change folder or an
   archive without sync justify nothing, even when another, unchanged change touches the same requirement. CI must run it **from
   the target branch** (its rule and its OpenSpec CLI read both checkouts, which need no `node_modules`) and on the pull
   request's **merge ref** (a stale base could justify a removal). Known gaps, left to review: RENAMED deltas are not

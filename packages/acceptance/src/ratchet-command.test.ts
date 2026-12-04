@@ -28,7 +28,7 @@ const scenario = (id: string, outcome: string): Scenario =>
 const specs = (...scenarios: Scenario[]) => ({
   scenarios,
   changeDeltas: [
-    { requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios), scenarioIds: [] },
+    { capability: 'expense-reports', requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios), scenarioIds: [] },
   ],
 });
 

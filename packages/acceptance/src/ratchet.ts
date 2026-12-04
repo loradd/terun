@@ -24,15 +24,16 @@ export function checkRatchet(target: RatchetSide, pullRequest: RatchetSide): Rat
   const before = new Set(target.changeDeltas.map((d) => d.text));
   const edited = pullRequest.changeDeltas.filter((d) => !before.has(d.text));
   const inChanges = new Set(edited.map((d) => d.requirement));
-  // A scenario that keeps its id under a renamed (or another) requirement of an edited delta counts as changed there.
-  const idsInChanges = new Set(edited.flatMap((d) => d.scenarioIds));
+  // A scenario that keeps its id under a renamed (or another) requirement of an edited delta of the same capability
+  // counts as changed there; ids are unique only per capability, so another capability's id justifies nothing.
+  const idsInChanges = new Set(edited.flatMap((d) => d.scenarioIds.map((id) => JSON.stringify([d.capability, id]))));
   const after = new Set(pullRequest.scenarios.map(fingerprint));
   // A scenario is changed in a change when its text is gone from the pull request and a new or edited delta touches
   // its requirement or holds its id: an edit outside a change, a deleted change folder or an archive without sync
   // justify nothing.
   const changedInChange = (s: Scenario) =>
     !after.has(fingerprint(s)) &&
-    (inChanges.has(requirementKey(s.capability, s.requirement)) || (s.id !== null && idsInChanges.has(s.id)));
+    (inChanges.has(requirementKey(s.capability, s.requirement)) || idsInChanges.has(JSON.stringify([s.capability, s.id])));
   const removed = [...new Set(target.implemented)].filter(
     (id) => !listed.has(id) && !target.scenarios.some((s) => s.id === id && changedInChange(s)),
   );
