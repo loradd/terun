@@ -102,25 +102,30 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Check out the target branch (code that runs)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: target
-          persist-credentials: false
       - name: Check out the pull request (data only)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: pr
+          fetch-depth: 2 # the merge commit and its first parent, the target branch it was merged onto
+          persist-credentials: false
+      - name: Find the target commit
+        id: target
+        run: echo "sha=$(git -C pr rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+      - name: Check out the target branch (code that runs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          path: target
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: target/package.json
+      # No dependency cache: other L1 jobs run pull request code and share the cache key, so a cached store
+      # could carry code from a pull request into this job.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: target/.nvmrc
-          cache: pnpm
-          cache-dependency-path: target/pnpm-lock.yaml
+          package-manager-cache: false
       - name: Install (target branch only)
         working-directory: target
         run: pnpm install --frozen-lockfile
