@@ -98,7 +98,7 @@ describe('ratchetFromArgs', () => {
     },
   );
 
-  it('SA-012 resolves both checkouts from the starting directory and reads each one separately', () => {
+  it('resolves both checkouts from the starting directory and reads each one separately', () => {
     const targetRoot = checkout('{"scenarios": ["ER-001"]}');
     const pullRequestRoot = checkout('{"scenarios": []}');
     const collect = (root: string) => [scenario('ER-001', root === targetRoot ? 'done' : 'changed')];
