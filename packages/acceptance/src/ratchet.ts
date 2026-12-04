@@ -15,11 +15,18 @@ export type RatchetResult = { readonly ok: true } | { readonly ok: false; readon
 const fingerprint = (s: Scenario): string =>
   JSON.stringify([s.capability, s.requirement, s.title, s.steps, s.tags]);
 
+/** Ids are unique per capability while the list is global: an id in two capabilities keeps both, in a stable order. */
+const fingerprints = (scenarios: readonly Scenario[]): Map<string | null, string> => {
+  const byId = new Map<string | null, string[]>();
+  for (const s of scenarios) byId.set(s.id, [...(byId.get(s.id) ?? []), fingerprint(s)]);
+  return new Map([...byId].map(([id, list]) => [id, list.sort().join('\n')]));
+};
+
 export function checkRatchet(target: RatchetSide, pullRequest: RatchetSide): RatchetResult {
   const listed = new Set(pullRequest.implemented);
-  const before = new Map(target.scenarios.map((s) => [s.id, fingerprint(s)]));
-  const after = new Map(pullRequest.scenarios.map((s) => [s.id, fingerprint(s)]));
-  const removed = target.implemented.filter((id) => {
+  const before = fingerprints(target.scenarios);
+  const after = fingerprints(pullRequest.scenarios);
+  const removed = [...new Set(target.implemented)].filter((id) => {
     if (listed.has(id)) return false;
     const old = before.get(id);
     // An id without a scenario on the target branch cannot be justified by a change to its text.

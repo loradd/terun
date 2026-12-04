@@ -31,8 +31,10 @@ describe('checkRatchet', () => {
     expect(checkRatchet(target, { ...target, implemented: [...target.implemented, 'ER-003'] })).toEqual({ ok: true });
   });
 
-  it('SA-011 fails naming every id removed without a change to its scenario, in list order', () => {
+  it('SA-011 fails naming every id removed without a change to its scenario, once, in list order', () => {
     expect(checkRatchet(target, without(['ER-002', 'ER-001']))).toEqual({ ok: false, removed: ['ER-001', 'ER-002'] });
+    const twice: RatchetSide = { ...target, implemented: ['ER-001', 'ER-001'] };
+    expect(checkRatchet(twice, without(['ER-001']))).toEqual({ ok: false, removed: ['ER-001'] });
   });
 
   it.each([
@@ -54,8 +56,21 @@ describe('checkRatchet', () => {
     expect(checkRatchet(target, without(['ER-002'], other))).toEqual({ ok: false, removed: ['ER-002'] });
   });
 
-  it('fails for a listed id that has no scenario on the target branch', () => {
+  it('fails for a listed id that has no scenario on the target branch, even if the pull request adds one', () => {
     const orphan: RatchetSide = { implemented: ['ER-009'], scenarios: [] };
     expect(checkRatchet(orphan, { implemented: [], scenarios: [] })).toEqual({ ok: false, removed: ['ER-009'] });
+    expect(checkRatchet(orphan, { implemented: [], scenarios: [scenario('ER-009')] })).toEqual({
+      ok: false,
+      removed: ['ER-009'],
+    });
+  });
+
+  it('compares every scenario sharing an id across capabilities, whatever their order', () => {
+    const both = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims' })];
+    const shared: RatchetSide = { implemented: ['ER-001'], scenarios: both };
+    const none: RatchetSide = { implemented: [], scenarios: [...both].reverse() };
+    expect(checkRatchet(shared, none)).toEqual({ ok: false, removed: ['ER-001'] });
+    const changed = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims', outcome: 'the claim is paid' })];
+    expect(checkRatchet(shared, { implemented: [], scenarios: changed })).toEqual({ ok: true });
   });
 });
