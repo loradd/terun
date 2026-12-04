@@ -49,7 +49,9 @@ Given(
         s.id === modified ? scenario(modified, 'the report status is "awaiting approval"') : s,
       ),
       // The change that modifies the scenario carries a MODIFIED delta for its requirement.
-      changeDeltas: [{ requirement: requirementKey('expense-reports', 'Submit a report'), text: 'MODIFIED Submit a report' }],
+      changeDeltas: [
+        { requirement: requirementKey('expense-reports', 'Submit a report'), text: 'MODIFIED Submit a report', scenarioIds: [modified] },
+      ],
     };
   },
 );

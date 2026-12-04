@@ -74,7 +74,8 @@ export function collectSpecs(
         throw new Error(`acceptance: unexpected OpenSpec delta without requirement in ${capability} (${operation}).`);
       }
       const k = requirementKey(capability, requirement.name);
-      changeDeltas.push({ requirement: k, text: JSON.stringify([name, capability, operation, requirement]) });
+      const scenarioIds = (requirement.scenarios ?? []).flatMap((raw) => parseScenario(capability, requirement.name, raw).id ?? []);
+      changeDeltas.push({ requirement: k, text: JSON.stringify([name, capability, operation, requirement]), scenarioIds });
       if (operation === 'REMOVED') requirements.delete(k);
       else requirements.set(k, { capability, requirement });
     }

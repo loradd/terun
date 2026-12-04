@@ -27,7 +27,9 @@ const scenario = (id: string, outcome: string): Scenario =>
 /** One change holds the requirement: its delta text follows the scenarios, as the CLI output does. */
 const specs = (...scenarios: Scenario[]) => ({
   scenarios,
-  changeDeltas: [{ requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios) }],
+  changeDeltas: [
+    { requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios), scenarioIds: [] },
+  ],
 });
 
 describe('ratchetCommand', () => {
