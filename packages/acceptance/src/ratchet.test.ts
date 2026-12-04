@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import { checkRatchet, type RatchetSide } from './ratchet.ts';
-import { parseScenario, type Scenario } from './scenario.ts';
+import { parseScenario, requirementKey, type Scenario } from './scenario.ts';
 
 const scenario = (
   id: string,
@@ -17,11 +17,18 @@ const scenario = (
     ].join('\n'),
   });
 
-const target: RatchetSide = { implemented: ['ER-001', 'ER-002'], scenarios: [scenario('ER-001'), scenario('ER-002')] };
-const without = (ids: string[], scenarios: readonly Scenario[] = target.scenarios): RatchetSide => ({
-  implemented: target.implemented.filter((id) => !ids.includes(id)),
-  scenarios,
-});
+const target: RatchetSide = {
+  implemented: ['ER-001', 'ER-002'],
+  scenarios: [scenario('ER-001'), scenario('ER-002')],
+  requirementsInChanges: [],
+};
+/** By default a change of the pull request touches the requirement of the target scenarios. */
+const inChange = [requirementKey('expense-reports', 'Submit a report')];
+const without = (
+  ids: string[],
+  scenarios: readonly Scenario[] = target.scenarios,
+  requirementsInChanges: readonly string[] = inChange,
+): RatchetSide => ({ implemented: target.implemented.filter((id) => !ids.includes(id)), scenarios, requirementsInChanges });
 const replace = (id: string, next: Scenario | null) =>
   target.scenarios.flatMap((s) => (s.id === id ? (next ? [next] : []) : [s]));
 
@@ -29,6 +36,7 @@ describe('checkRatchet', () => {
   it('passes when the list is kept or grows', () => {
     expect(checkRatchet(target, target)).toEqual({ ok: true });
     expect(checkRatchet(target, { ...target, implemented: [...target.implemented, 'ER-003'] })).toEqual({ ok: true });
+    expect(checkRatchet(target, without([], replace('ER-002', null), []))).toEqual({ ok: true });
   });
 
   it('SA-011 fails naming every id removed without a change to its scenario, once, in list order', () => {
@@ -51,15 +59,27 @@ describe('checkRatchet', () => {
     expect(checkRatchet(target, without(['ER-002'], replace('ER-002', null)))).toEqual({ ok: true });
   });
 
+  it.each([
+    ['edited outside a change', scenario('ER-002', { outcome: 'the report is archived' })],
+    ['removed by deleting its change or archiving it without sync', null],
+  ])('fails when the scenario is %s: no delta of an active change touches its requirement', (_how, next) => {
+    expect(checkRatchet(target, without(['ER-002'], replace('ER-002', next), []))).toEqual({ ok: false, removed: ['ER-002'] });
+    const elsewhere = [requirementKey('expense-claims', 'Submit a report')];
+    expect(checkRatchet(target, without(['ER-002'], replace('ER-002', next), elsewhere))).toEqual({
+      ok: false,
+      removed: ['ER-002'],
+    });
+  });
+
   it('a change to another scenario does not justify the removal', () => {
     const other = replace('ER-001', scenario('ER-001', { outcome: 'the report is archived' }));
     expect(checkRatchet(target, without(['ER-002'], other))).toEqual({ ok: false, removed: ['ER-002'] });
   });
 
   it('fails for a listed id that has no scenario on the target branch, even if the pull request adds one', () => {
-    const orphan: RatchetSide = { implemented: ['ER-009'], scenarios: [] };
-    expect(checkRatchet(orphan, { implemented: [], scenarios: [] })).toEqual({ ok: false, removed: ['ER-009'] });
-    expect(checkRatchet(orphan, { implemented: [], scenarios: [scenario('ER-009')] })).toEqual({
+    const orphan: RatchetSide = { implemented: ['ER-009'], scenarios: [], requirementsInChanges: [] };
+    expect(checkRatchet(orphan, without([], [], inChange))).toEqual({ ok: false, removed: ['ER-009'] });
+    expect(checkRatchet(orphan, { implemented: [], scenarios: [scenario('ER-009')], requirementsInChanges: inChange })).toEqual({
       ok: false,
       removed: ['ER-009'],
     });
@@ -67,10 +87,15 @@ describe('checkRatchet', () => {
 
   it('compares every scenario sharing an id across capabilities, whatever their order', () => {
     const both = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims' })];
-    const shared: RatchetSide = { implemented: ['ER-001'], scenarios: both };
-    const none: RatchetSide = { implemented: [], scenarios: [...both].reverse() };
+    const claims = [requirementKey('expense-claims', 'Submit a report')];
+    const shared: RatchetSide = { implemented: ['ER-001'], scenarios: both, requirementsInChanges: [] };
+    const none: RatchetSide = { implemented: [], scenarios: [...both].reverse(), requirementsInChanges: [...inChange, ...claims] };
     expect(checkRatchet(shared, none)).toEqual({ ok: false, removed: ['ER-001'] });
     const changed = [scenario('ER-001'), scenario('ER-001', { capability: 'expense-claims', outcome: 'the claim is paid' })];
-    expect(checkRatchet(shared, { implemented: [], scenarios: changed })).toEqual({ ok: true });
+    expect(checkRatchet(shared, { implemented: [], scenarios: changed, requirementsInChanges: claims })).toEqual({ ok: true });
+    expect(checkRatchet(shared, { implemented: [], scenarios: changed, requirementsInChanges: inChange })).toEqual({
+      ok: false,
+      removed: ['ER-001'],
+    });
   });
 });

@@ -37,6 +37,10 @@ export interface Scenario {
   readonly tagLines: number;
 }
 
+/** Identifies a requirement across capabilities (a requirement name is unique only within its capability). */
+export const requirementKey = (capability: string, requirement: string): string =>
+  JSON.stringify([capability, requirement]);
+
 export function parseScenario(
   capability: string,
   requirement: string,

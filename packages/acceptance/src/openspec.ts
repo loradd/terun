@@ -3,7 +3,7 @@
 // Main specs give the accepted behaviour; active changes add, modify or remove requirements on top.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { parseScenario, type Scenario } from './scenario.ts';
+import { parseScenario, requirementKey, type Scenario } from './scenario.ts';
 
 interface RawScenario {
   readonly name: string;
@@ -32,10 +32,18 @@ const asArray = (v: unknown): readonly Record<string, unknown>[] =>
   Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Collects every scenario of the main specs and of the active changes, keyed by capability and requirement. */
+/** Every scenario of the main specs and of the active changes, keyed by capability and requirement. */
 export function collectScenarios(root: string, run: OpenSpecRunner = openspec): Scenario[] {
+  return collectSpecs(root, run).scenarios;
+}
+
+/** The scenarios, plus the requirements (`requirementKey`) that a delta of an active change touches. */
+export function collectSpecs(
+  root: string,
+  run: OpenSpecRunner = openspec,
+): { scenarios: Scenario[]; requirementsInChanges: string[] } {
   const requirements = new Map<string, { capability: string; requirement: RawRequirement }>();
-  const key = (capability: string, requirement: string) => `${capability}\u0000${requirement}`;
+  const inChanges = new Set<string>();
 
   const specs = run(root, ['list', '--specs']) as { specs?: unknown };
   for (const spec of asArray(specs.specs)) {
@@ -43,7 +51,7 @@ export function collectScenarios(root: string, run: OpenSpecRunner = openspec): 
     const shown = run(root, ['show', id, '--type', 'spec']) as { requirements?: unknown };
     for (const r of asArray(shown.requirements)) {
       const requirement = r as unknown as RawRequirement;
-      requirements.set(key(id, requirement.name), { capability: id, requirement });
+      requirements.set(requirementKey(id, requirement.name), { capability: id, requirement });
     }
   }
 
@@ -61,13 +69,15 @@ export function collectScenarios(root: string, run: OpenSpecRunner = openspec): 
       if (!requirement?.name) {
         throw new Error(`acceptance: unexpected OpenSpec delta without requirement in ${capability} (${operation}).`);
       }
-      const k = key(capability, requirement.name);
+      const k = requirementKey(capability, requirement.name);
+      inChanges.add(k);
       if (operation === 'REMOVED') requirements.delete(k);
       else requirements.set(k, { capability, requirement });
     }
   }
 
-  return [...requirements.values()].flatMap(({ capability, requirement }) =>
+  const scenarios = [...requirements.values()].flatMap(({ capability, requirement }) =>
     (requirement.scenarios ?? []).map((s) => parseScenario(capability, requirement.name, s)),
   );
+  return { scenarios, requirementsInChanges: [...inChanges] };
 }

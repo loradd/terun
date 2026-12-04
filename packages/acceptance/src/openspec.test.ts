@@ -2,7 +2,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { collectScenarios, openspec, type OpenSpecRunner } from './openspec.ts';
+import { collectScenarios, collectSpecs, openspec, type OpenSpecRunner } from './openspec.ts';
+import { requirementKey } from './scenario.ts';
 
 const steps = (n: number) => `- **GIVEN** a fictional user "E${n}"\n- **THEN** it works\n- **TAGS** @app`;
 const req = (name: string, ids: string[]) => ({
@@ -60,6 +61,14 @@ describe('collectScenarios', () => {
       },
     });
     expect(collectScenarios('/r', run).map((s) => s.id)).toEqual(['TR-001', 'TR-004', 'TR-002', 'TR-003']);
+    // Every requirement a delta touches, removed ones included; main specs alone touch nothing.
+    expect(collectSpecs('/r', run).requirementsInChanges).toEqual([
+      requirementKey('trips', 'Share a trip'),
+      requirementKey('trips', 'Plan a trip'),
+      requirementKey('leave', 'Request leave'),
+      requirementKey('oncall', 'No scenarios yet'),
+    ]);
+    expect(collectSpecs('/r', fake({ ...base, list: { changes: [] } })).requirementsInChanges).toEqual([]);
   });
 
   it('tolerates missing lists in the CLI output', () => {
