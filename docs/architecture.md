@@ -38,6 +38,7 @@ Approvers come from a **configurable tree hierarchy**.
 | Authorization | Ours: roles + scoped permissions + hierarchy + delegations | P/P1–P2 |
 | Email | Provider-independent (SMTP adapter); visual drag & drop template editor (Puck) | T/T6 |
 | Specs / tests | OpenSpec specs; scenarios executed as acceptance tests (ATDD) | F/D5 |
+| Dev toolchain | TypeScript 7 (type check only, Node type stripping), Vitest, Cucumber.js, StrykerJS, commitlint, lefthook, OpenSpec CLI | F/D1 |
 | Quality / CI | Layered pipelines: MR, merge to main (deep), nightly; mutation testing | F/D6 |
 | Releases | Conventional Commits (linted); alpha on every green main, release train to beta and stable | F/D7 |
 | Platform | GitHub: Actions, Issues/Projects, Releases, GHCR, Pages (PR previews), code scanning | F/D10–D12 |
@@ -167,6 +168,8 @@ and the real one must pass the same tests. That is what makes an adapter truly r
 
 Tools: **dependency-cruiser** (R1–R7, R9, R10), **ArchUnitTS** tests (R8, R11, R16–R18, R20),
 ESLint (R12–R15, R19) with the strict type-checked preset and custom rules, Storybook checks (R19).
+R7 applies to runtime libraries; development tools (F/D1 toolchain) live in dev dependencies and are never
+imported by production (non-test) code, a rule dependency-cruiser will check together with R1–R7 (F/D3).
 Rule configuration lives in `governance/`, a protected folder (F/D8). Generators produce code that satisfies
 every rule by construction (F/D13).
 
