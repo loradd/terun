@@ -92,3 +92,38 @@ jobs:
         run: pnpm mutation:changed "$BASE_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+
+  ratchet:
+    name: ratchet
+    # SA-011, SA-012 (task 3.4): a pull request cannot remove ids from packages/acceptance/implemented.json
+    # unless it modifies those scenarios in a change. The rule runs from the TARGET branch: only target/ is
+    # installed and executed; the pull request (its merge ref, in pr/) is read as data, never installed or run,
+    # so a pull request cannot weaken the rule it is checked by.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the target branch (code that runs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: target
+          persist-credentials: false
+      - name: Check out the pull request (data only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: target/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: target/.nvmrc
+          cache: pnpm
+          cache-dependency-path: target/pnpm-lock.yaml
+      - name: Install (target branch only)
+        working-directory: target
+        run: pnpm install --frozen-lockfile
+      - name: Implemented scenarios ratchet
+        # Absolute paths: a stray INIT_CWD would break relative ones.
+        run: node target/packages/acceptance/src/check-ratchet.ts --target "$GITHUB_WORKSPACE/target" --pull-request "$GITHUB_WORKSPACE/pr"
