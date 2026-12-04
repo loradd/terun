@@ -8,7 +8,7 @@
 
 ## 2. Repository and platform (human steps marked [human])
 - [x] 2.1 License AGPL-3.0-only; `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
-- [ ] 2.2 [human] Create `main` from the working branch and make it the default branch
+- [x] 2.2 [human] Create `main` from the working branch and make it the default branch
 - [ ] 2.3 [human] Rulesets without bypass on `main`, `beta`, `stable`: PR required, squash only, required checks,
       code-owner review, dismiss stale approvals, approval of the most recent push, no force push, no deletion
 - [ ] 2.4 [human] Create the agent GitHub account, add it as collaborator (write), connect it to the Claude account
@@ -32,7 +32,7 @@
       tests of what remains; update governance/README.md. Start only after task 2.3 (required checks active on main)
 
 ## 4. Skeleton
-- [ ] 4.1 pnpm workspaces, TypeScript base config, `pnpm check`
+- [x] 4.1 pnpm workspaces, TypeScript base config, `pnpm check`
 - [ ] 4.2 `packages/kernel`, `packages/domain`, `packages/contracts`, `packages/contract-tests`
 - [ ] 4.3 `apps/api` with composition root, health endpoint, Fastify adapter
 - [ ] 4.4 `apps/web` mobile-first PWA shell with production and preview (in-memory) composition roots
@@ -50,7 +50,7 @@
 - [ ] 6.4 L3 workflow, Renovate, OpenSSF Scorecard
 
 ## 7. Releases
-- [ ] 7.1 commitlint with capability scopes; PR title check
+- [x] 7.1 commitlint with capability scopes; PR title check
 - [ ] 7.2 semantic-release with alpha/beta/stable channels; image build once, promote by digest; signing, SBOM, provenance
 - [ ] 7.3 Release train workflow (scheduled cut, train issue, approval gate), stable promotion with blocker check
 - [ ] 7.4 Protected environments: alpha (auto), beta, production (human approval)
