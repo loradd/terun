@@ -14,6 +14,11 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
   generation and prints the Cucumber summary; also part of `pnpm test`. Step modules must be named `*.steps.ts|mjs`.
 - `implemented.json` — ratchet of scenario ids whose behaviour exists. Add an id when its feature lands;
   never remove one without a reviewed spec change. Step definitions live in `steps/`.
+- `src/ratchet.ts` (pure) + `src/ratchet-command.ts` + `src/check-ratchet.ts` — `pnpm ratchet <target checkout>`
+  (task 3.4, SA-011, SA-012): fails when the pull request removes an id listed on the target branch, unless the same
+  pull request changes that scenario (steps, title, tags, requirement or capability) or removes it. The target
+  checkout needs no `node_modules`: its specs are read with the OpenSpec CLI of the pull request. CI runs it
+  against the target branch (wiring in `.github/`, a protected path).
 
 Next (still task 1.1): Playwright runner for `@ui`/`@offline` on phone and desktop viewports (SA-005, SA-006),
 once the web app exists.
