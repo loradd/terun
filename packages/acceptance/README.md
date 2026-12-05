@@ -17,14 +17,14 @@ Turns OpenSpec scenarios into executable acceptance tests (capability `spec-driv
 - `src/ratchet.ts` (pure) + `src/ratchet-command.ts` + `src/check-ratchet.ts` —
   `pnpm ratchet --target <checkout> --pull-request <checkout>` (task 3.4, SA-011, SA-012): fails when the pull request
   removes an id listed on the target branch, unless it changes that scenario (steps, title, tags, requirement or
-  capability) or removes it **in a change**: a delta that the pull request adds or edits must touch the scenario's
-  requirement or hold its id in the same capability (a renamed requirement), so an edit in `openspec/specs/`, a deleted change folder or an
-  archive without sync justify nothing, even when another, unchanged change touches the same requirement. CI must run it **from
-  the target branch** (its rule and its OpenSpec CLI read both checkouts, which need no `node_modules`) and on the pull
-  request's **merge ref** (a stale base could justify a removal). Known gaps, left to review: RENAMED deltas are not
-  supported yet and fail the check with a message; ids are global, so changing an id's scenario in one capability
-  justifies removing it; deleting the change that holds a scenario passes when the same pull request also edits another
-  delta on that requirement (or renames that delta's change folder).
+  capability) or removes it **in a change**: a new or edited delta of its capability rewrites it under the same id
+  (also under a renamed requirement), removes its requirement, or drops it (in the change that held it on the target,
+  or in a MODIFIED delta of another change while that one is kept). An edit in `openspec/specs/`, a deleted change
+  folder or an archive without sync justify nothing, even when another delta on the requirement is edited. CI must run
+  it **from the target branch** (its rule and its OpenSpec CLI read both checkouts, which need no `node_modules`) and
+  on the pull request's **merge ref** (a stale base could justify a removal). Known gaps, left to review: RENAMED
+  deltas are not supported yet and fail the check with a message; ids are global, so changing an id's scenario in one
+  capability justifies removing it.
 
 Next (still task 1.1): Playwright runner for `@ui`/`@offline` on phone and desktop viewports (SA-005, SA-006),
 once the web app exists.

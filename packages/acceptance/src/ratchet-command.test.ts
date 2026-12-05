@@ -28,7 +28,14 @@ const scenario = (id: string, outcome: string): Scenario =>
 const specs = (...scenarios: Scenario[]) => ({
   scenarios,
   changeDeltas: [
-    { capability: 'expense-reports', requirement: requirementKey('expense-reports', 'Submit a report'), text: JSON.stringify(scenarios), scenarioIds: [] },
+    {
+      change: 'c1',
+      operation: 'ADDED',
+      capability: 'expense-reports',
+      requirement: requirementKey('expense-reports', 'Submit a report'),
+      text: JSON.stringify(scenarios),
+      scenarioIds: scenarios.flatMap((s) => s.id ?? []),
+    },
   ],
 });
 

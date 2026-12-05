@@ -71,7 +71,12 @@ describe('collectScenarios', () => {
     ]);
     expect(JSON.parse(deltas[2]?.text ?? '')).toEqual(['c1', 'leave', 'REMOVED', req('Request leave', ['LV-002'])]);
     expect(deltas.map((d) => d.scenarioIds)).toEqual([['TR-003'], ['TR-001', 'TR-004'], ['LV-002'], []]);
-    expect(deltas.map((d) => d.capability)).toEqual(['trips', 'trips', 'leave', 'oncall']);
+    expect(deltas.map((d) => `${d.change} ${d.operation} ${d.capability}`)).toEqual([
+      'c1 ADDED trips',
+      'c1 MODIFIED trips',
+      'c1 REMOVED leave',
+      'c1 ADDED oncall',
+    ]);
     expect(collectSpecs('/r', fake({ ...base, list: { changes: [] } })).changeDeltas).toEqual([]);
   });
 

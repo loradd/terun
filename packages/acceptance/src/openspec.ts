@@ -76,7 +76,7 @@ export function collectSpecs(
       const k = requirementKey(capability, requirement.name);
       const text = JSON.stringify([name, capability, operation, requirement]);
       const scenarioIds = (requirement.scenarios ?? []).flatMap((raw) => parseScenario(capability, requirement.name, raw).id ?? []);
-      changeDeltas.push({ capability, requirement: k, text, scenarioIds });
+      changeDeltas.push({ change: name, operation, capability, requirement: k, text, scenarioIds });
       if (operation === 'REMOVED') requirements.delete(k);
       else requirements.set(k, { capability, requirement });
     }

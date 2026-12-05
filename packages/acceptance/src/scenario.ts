@@ -44,6 +44,8 @@ export const requirementKey = (capability: string, requirement: string): string 
 /** A delta of an active change: the requirement it touches (`requirementKey`), its full text (change included)
  * and the ids of its scenarios. */
 export interface ChangeDelta {
+  readonly change: string;
+  readonly operation: string;
   readonly capability: string;
   readonly requirement: string;
   readonly text: string;
