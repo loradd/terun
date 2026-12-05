@@ -2,7 +2,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { collectScenarios, openspec, type OpenSpecRunner } from './openspec.ts';
+import { collectScenarios, collectSpecs, openspec, type OpenSpecRunner } from './openspec.ts';
+import { requirementKey } from './scenario.ts';
 
 const steps = (n: number) => `- **GIVEN** a fictional user "E${n}"\n- **THEN** it works\n- **TAGS** @app`;
 const req = (name: string, ids: string[]) => ({
@@ -60,6 +61,33 @@ describe('collectScenarios', () => {
       },
     });
     expect(collectScenarios('/r', run).map((s) => s.id)).toEqual(['TR-001', 'TR-004', 'TR-002', 'TR-003']);
+    // Every delta, removed requirements included, with its change; main specs alone have none.
+    const deltas = collectSpecs('/r', run).changeDeltas;
+    expect(deltas.map((d) => d.requirement)).toEqual([
+      requirementKey('trips', 'Share a trip'),
+      requirementKey('trips', 'Plan a trip'),
+      requirementKey('leave', 'Request leave'),
+      requirementKey('oncall', 'No scenarios yet'),
+    ]);
+    expect(JSON.parse(deltas[2]?.text ?? '')).toEqual(['c1', 'leave', 'REMOVED', req('Request leave', ['LV-002'])]);
+    expect(deltas.map((d) => d.scenarioIds)).toEqual([['TR-003'], ['TR-001', 'TR-004'], ['LV-002'], []]);
+    expect(deltas.map((d) => `${d.change} ${d.operation} ${d.capability}`)).toEqual([
+      'c1 ADDED trips',
+      'c1 MODIFIED trips',
+      'c1 REMOVED leave',
+      'c1 ADDED oncall',
+    ]);
+    expect(collectSpecs('/r', fake({ ...base, list: { changes: [] } })).changeDeltas).toEqual([]);
+  });
+
+  it('applies changes by name, not in the order the CLI lists them, so the last name wins', () => {
+    const run = fake({
+      ...base,
+      list: { changes: [{ name: 'b-later' }, { name: 'a-first' }] },
+      'show a-first --type change': { deltas: [{ spec: 'trips', operation: 'MODIFIED', requirement: req('Plan a trip', ['TR-005']) }] },
+      'show b-later --type change': { deltas: [{ spec: 'trips', operation: 'MODIFIED', requirement: req('Plan a trip', ['TR-006']) }] },
+    });
+    expect(collectScenarios('/r', run).map((s) => s.id)).toEqual(['TR-006', 'TR-002', 'LV-001']);
   });
 
   it('tolerates missing lists in the CLI output', () => {

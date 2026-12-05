@@ -37,6 +37,21 @@ export interface Scenario {
   readonly tagLines: number;
 }
 
+/** Identifies a requirement across capabilities (a requirement name is unique only within its capability). */
+export const requirementKey = (capability: string, requirement: string): string =>
+  JSON.stringify([capability, requirement]);
+
+/** A delta of an active change: the requirement it touches (`requirementKey`), its full text (change included)
+ * and the ids of its scenarios. */
+export interface ChangeDelta {
+  readonly change: string;
+  readonly operation: string;
+  readonly capability: string;
+  readonly requirement: string;
+  readonly text: string;
+  readonly scenarioIds: readonly string[];
+}
+
 export function parseScenario(
   capability: string,
   requirement: string,

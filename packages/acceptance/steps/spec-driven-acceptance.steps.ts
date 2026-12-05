@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { checkRatchet, type RatchetSide } from '../src/ratchet.ts';
-import { parseScenario, type Scenario } from '../src/scenario.ts';
+import { parseScenario, requirementKey, type Scenario } from '../src/scenario.ts';
 
 // "the check passes" and "the check fails naming ..." are shared by every scenario about a check (other capabilities
 // use the same wording): a WHEN step stores its outcome in `check`, and these THEN steps only read it.
@@ -28,14 +28,14 @@ const scenario = (id: string, outcome: string): Scenario =>
   });
 
 Given('{string} is listed as implemented on the target branch', function (this: RatchetWorld, id: string) {
-  this.target = { implemented: [id], scenarios: [scenario(id, 'the report status is "submitted"')] };
+  this.target = { implemented: [id], scenarios: [scenario(id, 'the report status is "submitted"')], changeDeltas: [] };
 });
 
 Given(
   'a pull request removes {string} from the list without changing its requirement',
   function (this: RatchetWorld, id: string) {
     assert.ok(this.target);
-    this.pullRequest = { implemented: this.target.implemented.filter((i) => i !== id), scenarios: this.target.scenarios };
+    this.pullRequest = { ...this.target, implemented: this.target.implemented.filter((i) => i !== id) };
   },
 );
 
@@ -48,6 +48,14 @@ Given(
       scenarios: this.target.scenarios.map((s) =>
         s.id === modified ? scenario(modified, 'the report status is "awaiting approval"') : s,
       ),
+      // The change that modifies the scenario carries a MODIFIED delta for its requirement.
+      changeDeltas: [
+        {
+          change: 'c1',
+          operation: 'MODIFIED',
+          capability: 'expense-reports',
+          requirement: requirementKey('expense-reports', 'Submit a report'), text: 'MODIFIED Submit a report', scenarioIds: [modified] },
+      ],
     };
   },
 );

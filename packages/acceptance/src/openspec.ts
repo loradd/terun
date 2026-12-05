@@ -3,7 +3,7 @@
 // Main specs give the accepted behaviour; active changes add, modify or remove requirements on top.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { parseScenario, type Scenario } from './scenario.ts';
+import { parseScenario, requirementKey, type ChangeDelta, type Scenario } from './scenario.ts';
 
 interface RawScenario {
   readonly name: string;
@@ -32,10 +32,18 @@ const asArray = (v: unknown): readonly Record<string, unknown>[] =>
   Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** Collects every scenario of the main specs and of the active changes, keyed by capability and requirement. */
+/** Every scenario of the main specs and of the active changes, keyed by capability and requirement. */
 export function collectScenarios(root: string, run: OpenSpecRunner = openspec): Scenario[] {
+  return collectSpecs(root, run).scenarios;
+}
+
+/** The scenarios, plus every delta of the active changes. */
+export function collectSpecs(
+  root: string,
+  run: OpenSpecRunner = openspec,
+): { scenarios: Scenario[]; changeDeltas: ChangeDelta[] } {
   const requirements = new Map<string, { capability: string; requirement: RawRequirement }>();
-  const key = (capability: string, requirement: string) => `${capability}\u0000${requirement}`;
+  const changeDeltas: ChangeDelta[] = [];
 
   const specs = run(root, ['list', '--specs']) as { specs?: unknown };
   for (const spec of asArray(specs.specs)) {
@@ -43,13 +51,17 @@ export function collectScenarios(root: string, run: OpenSpecRunner = openspec): 
     const shown = run(root, ['show', id, '--type', 'spec']) as { requirements?: unknown };
     for (const r of asArray(shown.requirements)) {
       const requirement = r as unknown as RawRequirement;
-      requirements.set(key(id, requirement.name), { capability: id, requirement });
+      requirements.set(requirementKey(id, requirement.name), { capability: id, requirement });
     }
   }
 
   const changes = run(root, ['list']) as { changes?: unknown };
-  for (const change of asArray(changes.changes)) {
-    const shown = run(root, ['show', asString(change['name']), '--type', 'change']) as { deltas?: unknown };
+  // The CLI lists changes by file time; apply them by name instead, so that every checkout reads the same specs.
+  const names = asArray(changes.changes)
+    .map((change) => asString(change['name']))
+    .sort();
+  for (const name of names) {
+    const shown = run(root, ['show', name, '--type', 'change']) as { deltas?: unknown };
     for (const delta of asArray(shown.deltas)) {
       const capability = asString(delta['spec']);
       const operation = asString(delta['operation']);
@@ -61,13 +73,17 @@ export function collectScenarios(root: string, run: OpenSpecRunner = openspec): 
       if (!requirement?.name) {
         throw new Error(`acceptance: unexpected OpenSpec delta without requirement in ${capability} (${operation}).`);
       }
-      const k = key(capability, requirement.name);
+      const k = requirementKey(capability, requirement.name);
+      const text = JSON.stringify([name, capability, operation, requirement]);
+      const scenarioIds = (requirement.scenarios ?? []).flatMap((raw) => parseScenario(capability, requirement.name, raw).id ?? []);
+      changeDeltas.push({ change: name, operation, capability, requirement: k, text, scenarioIds });
       if (operation === 'REMOVED') requirements.delete(k);
       else requirements.set(k, { capability, requirement });
     }
   }
 
-  return [...requirements.values()].flatMap(({ capability, requirement }) =>
+  const scenarios = [...requirements.values()].flatMap(({ capability, requirement }) =>
     (requirement.scenarios ?? []).map((s) => parseScenario(capability, requirement.name, s)),
   );
+  return { scenarios, changeDeltas };
 }

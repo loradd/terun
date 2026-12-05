@@ -5,12 +5,14 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { collectScenarios, openspec } from './openspec.ts';
+import { collectSpecs, openspec } from './openspec.ts';
 import { checkRatchet, type RatchetSide } from './ratchet.ts';
 import { readImplemented } from './run.ts';
-import type { Scenario } from './scenario.ts';
 
 const IMPLEMENTED = path.join('packages', 'acceptance', 'implemented.json');
+
+/** Reads the scenarios of a checkout and the requirements its active changes touch. */
+export type Collect = (root: string) => Omit<RatchetSide, 'implemented'>;
 
 export function ratchetCommand(input: {
   /** Checkout of the target branch. */
@@ -19,15 +21,14 @@ export function ratchetCommand(input: {
   readonly pullRequestRoot: string;
   /** Checkout whose installed OpenSpec CLI reads both: the one running this code. */
   readonly binRoot: string;
-  readonly collect?: (root: string) => readonly Scenario[];
+  readonly collect?: Collect;
 }): { code: number; output: string } {
-  const collect =
-    input.collect ?? ((root: string) => collectScenarios(root, (r, args) => openspec(r, args, input.binRoot)));
+  const collect = input.collect ?? ((root: string) => collectSpecs(root, (r, args) => openspec(r, args, input.binRoot)));
   const side = (root: string): RatchetSide => {
     const file = path.join(root, IMPLEMENTED);
     const list = readImplemented(readFileSync(file, 'utf8'));
     if (!list.ok) throw new Error(`${file}: ${list.error}`);
-    return { implemented: list.ids, scenarios: collect(root) };
+    return { implemented: list.ids, ...collect(root) };
   };
   let target: RatchetSide;
   let pullRequest: RatchetSide;
@@ -58,7 +59,7 @@ export function ratchetFromArgs(
   args: readonly string[],
   cwd: string,
   binRoot: string,
-  collect?: (root: string) => readonly Scenario[],
+  collect?: Collect,
 ): { code: number; output: string } {
   const usage = { code: 2, output: 'ratchet: usage: check-ratchet --target <checkout> --pull-request <checkout>' };
   let values: { target?: string | undefined; 'pull-request'?: string | undefined };
